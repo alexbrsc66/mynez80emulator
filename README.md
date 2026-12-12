@@ -4,6 +4,8 @@
 
 **Italiano** · [English](README.en.md)
 
+**▶ Provalo online: <https://mynez80emulator.machacconciatori.com/>** · [la storia del progetto](https://mynez80emulator.machacconciatori.com/info.html)
+
 Il computer **Z80 in scatola di montaggio di Nuova Elettronica** (primi anni '80), rimesso in funzione nel browser.
 
 È il porting web di un emulatore per DOS scritto nel 1998, ricostruito per replicare il più fedelmente possibile

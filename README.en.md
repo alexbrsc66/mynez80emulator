@@ -4,6 +4,8 @@
 
 [Italiano](README.md) · **English**
 
+**▶ Try it online: <https://mynez80emulator.machacconciatori.com/>** · [the story of the project](https://mynez80emulator.machacconciatori.com/info.html) (Italian)
+
 The **Nuova Elettronica Z80 kit computer** (early 1980s), brought back to life in the browser.
 
 It is the web port of a DOS emulator written in 1998, rebuilt to replicate the original boards as faithfully as
