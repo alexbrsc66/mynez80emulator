@@ -1,0 +1,18 @@
+# Nel repository va solo l'emulatore web e la documentazione.
+# Tutto il resto di questa cartella (emulatore DOS del 1998, immagini PCX, ROM sciolte, impostazioni locali) resta fuori.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/ROMS.md
+!/README.en.md
+!/ROMS.en.md
+!/web/
+
+# file di sistema e di editor
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~

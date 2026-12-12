@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N.E. Z80 Emulator · Info</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #17130f; --bg2: #221b14; --ink: #e9e1d3; --muted: #a89c88; --line: #3a3027; --accent: #7dffa0; --led: #ff3b24;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: radial-gradient(1200px 700px at 30% 0%, var(--bg2), var(--bg)) fixed;
+  color: var(--ink); font-family: 'IBM Plex Sans', system-ui, sans-serif; line-height: 1.65; min-height: 100vh;
+}
+.wrap { max-width: 860px; margin: 0 auto; padding: 28px 24px 60px; }
+@media (max-width: 600px) { .wrap { padding: 20px 16px 48px; } }
+nav { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 26px; }
+nav a.back { color: var(--accent); text-decoration: none; font: 600 14px 'IBM Plex Mono', monospace; }
+nav a.back:hover { text-decoration: underline; }
+h1 { font: 600 30px/1.2 'IBM Plex Mono', monospace; letter-spacing: .03em; margin: 0 0 6px; }
+.sub { color: var(--muted); margin: 0 0 28px; font-size: 15px; }
+h2 { font: 600 15px 'IBM Plex Mono', monospace; letter-spacing: .14em; text-transform: uppercase; color: var(--accent);
+  margin: 44px 0 12px; padding-top: 18px; border-top: 1px solid var(--line); }
+p { margin: 0 0 14px; }
+a { color: var(--accent); }
+.story { font-size: 17px; }
+.story p:first-child::first-letter { font: 600 44px/1 'IBM Plex Mono', monospace; float: left; margin: 4px 8px 0 0; color: var(--accent); }
+figure { margin: 26px 0; }
+figure img { width: 100%; max-width: 420px; display: block; margin: 0 auto; border-radius: 6px; box-shadow: 0 20px 40px rgba(0,0,0,.5); }
+figcaption { text-align: center; color: var(--muted); font-size: 13px; margin-top: 10px; }
+table { width: 100%; border-collapse: collapse; font-size: 14.5px; margin: 8px 0 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--muted); font-weight: 600; font-size: 12.5px; letter-spacing: .06em; text-transform: uppercase; }
+td:first-child { font-family: 'IBM Plex Mono', monospace; white-space: nowrap; color: var(--ink); }
+kbd { font: 12.5px 'IBM Plex Mono', monospace; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--bg2); }
+.note { color: var(--muted); font-size: 14px; }
+.cta { display: inline-block; margin-top: 8px; padding: 10px 18px; border-radius: 8px; border: 1px solid var(--accent); color: var(--ink);
+  text-decoration: none; font: 600 14px 'IBM Plex Mono', monospace; }
+.cta:hover { background: rgba(125,255,160,.08); }
+.table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav>
+    <a class="back" href="index.html">← Torna all'emulatore</a>
+  </nav>
+
+  <h1>N.E. Z80 EMULATOR</h1>
+  <p class="sub">Il computer Z80 in scatola di montaggio di Nuova Elettronica, rimesso in funzione nel browser.</p>
+
+  <h2>La storia</h2>
+  <div class="story">
+    <p>Il computer di Nuova Elettronica è stato il mio primo computer. L'ho comprato e montato dalla scatola di montaggio
+      intorno al 1980, quando avevo circa 14 anni, nella configurazione di base: 1K di memoria, la sola tastiera esadecimale
+      con il display a 7 segmenti e l'interfaccia per le cassette.</p>
+    <p>Grazie alla chiarezza della rivista e alle sue spiegazioni ho iniziato a programmare in codice macchina e a imparare
+      i primi rudimenti, che sono poi diventati il mio lavoro per quasi quarant'anni.</p>
+    <p>Nel 1984, a 18 anni, scrissi <b>Caterpillar</b>, ispirandomi al gameplay dell'arcade <i>Nibbler</i> che avevo visto
+      in sala giochi. Non ricordo più quanti quadri avesse, ma erano tantissimi, e li avevo disegnati tutti a mano.
+      È l'unico programma di cui conservo ancora la EPROM.</p>
+    <figure>
+      <img src="img/caterpillar-eprom.jpg" alt="La EPROM originale di Caterpillar, una Hitachi 2532 con l'etichetta scritta a mano, su uno zoccolo">
+      <figcaption>La EPROM originale di Caterpillar (Hitachi HN462532, 4 KB) con l'etichetta scritta a mano:
+        l'unica copia fisica del gioco ancora esistente. «A.S.S.» sta per <i>Auto Start System</i>: la EPROM era preparata
+        per l'avvio automatico, così all'accensione il Loader la trovava nello zoccolo del programmatore e lanciava il gioco da solo.</figcaption>
+    </figure>
+    <p>Per anni ho cercato di costruire un emulatore per poterlo rivedere. Ne feci una versione per DOS che già lo faceva
+      girare, ma con il passare del tempo e gli aggiornamenti dei sistemi operativi è diventata ingiocabile.</p>
+    <p>Oggi, con l'aiuto dell'intelligenza artificiale, sono riuscito a portare sul web il mio gioco e tutto il computer
+      di Nuova Elettronica. Fondamentale, per me e per Claude, è stata tutta la documentazione raccolta negli anni su
+      <a href="https://www.z80ne.com/" target="_blank" rel="noopener">z80ne.com</a> per preservare questo magnifico progetto.</p>
+    <p>Sto cercando di recuperare altri programmi che scrissi allora: spero di poterli aggiungere presto a questo emulatore.</p>
+    <p class="note">— Alessandro Breschi</p>
+  </div>
+
+  <figure>
+    <img src="img/board-z80ne.jpg" alt="La scheda tastiera esadecimale e display, con i display accesi che scrivono Z80 nE">
+    <figcaption>La scheda tastiera esadecimale e display LX.384 del mio computer: sui display, «Z80 nE».</figcaption>
+  </figure>
+
+  <a class="cta" href="index.html">▶ Avvia l'emulatore</a>
+
+  <h2>Cosa c'è dentro</h2>
+  <p>L'emulatore ricostruisce le schede del sistema Nuova Elettronica a partire dagli articoli della rivista, dagli schemi
+    e dal codice delle ROM originali:</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>Scheda</th><th>Cosa fa nell'emulatore</th></tr>
+    <tr><td>LX.382 CPU</td><td>La scheda CPU con lo Z80: a 1 MHz come l'originale, oppure a 3,86 MHz "con la modifica".</td></tr>
+    <tr><td>LX.386 memoria 8K</td><td>L'espansione di memoria da 8 KByte.</td></tr>
+    <tr><td>LX.392 memoria 32K</td><td>L'espansione di memoria da 32 KByte. Montata insieme alla LX.386 dava 40 KByte, quelli richiesti
+      da NE-DOS e dalla scheda grafica. Nell'emulatore tutta la RAM del sistema è già presente.</td></tr>
+    <tr><td>LX.383 interfaccia</td><td>L'interfaccia sul bus per la tastiera esadecimale e il display (porte F0h–F7h).</td></tr>
+    <tr><td>LX.384 tastiera e display</td><td>La tastiera esadecimale con 16 tasti, RESET e CTRL, e gli 8 display a 7 segmenti: è la scheda della foto, usata con il monitor da 1K.</td></tr>
+    <tr><td>LX.385 cassette</td><td>UART CDP1854: si caricano file WAV (300/600/1200 bps) con i tempi e il suono del nastro originale,
+      motore comandato dal relè REM; oppure caricamento veloce.</td></tr>
+    <tr><td>LX.387 tastiera</td><td>Tastiera alfanumerica con encoder AY-5-2376, SHIFT LOCK, CTRL e i due tasti BREAK.</td></tr>
+    <tr><td>LX.388 video</td><td>32×16 caratteri con l'MC6847: maiuscole, reverse e semigrafica, su un monitor a fosfori verdi.</td></tr>
+    <tr><td>LX.390 floppy</td><td>Controller FD1771 con due drive, dischi DMK e IMD, tempi e rumori del drive; EPROM 390, 1390, 2390 e 683.</td></tr>
+    <tr><td>LX.529 video grafica</td><td>80×24 o 40×24 caratteri con il SY6545, minuscole, attributi e grafica 320×144.</td></tr>
+    <tr><td>LX.530 beep</td><td>Il cicalino della scheda grafica.</td></tr>
+  </table>
+  </div>
+
+  <h2>Cosa si può far girare</h2>
+  <div class="table-wrap">
+  <table>
+    <tr><th>EPROM</th><th>Cosa fa</th></tr>
+    <tr><td>N.E. 1K Monitor</td><td>Il monitor della configurazione base, con la tastiera esadecimale. Da qui si carica da cassetta anche il BASIC 5.5K
+      (<kbd>CTRL</kbd>+<kbd>6</kbd>, <kbd>A</kbd>).</td></tr>
+    <tr><td>4K Loader + Caterpillar</td><td>Il mio gioco. Il Loader aveva un meccanismo di avvio automatico: se nello zoccolo del
+      programmatore di EPROM c'era una EPROM con il programma, la riconosceva, la copiava in memoria e la lanciava da sola.
+      Per questo la ROM del Loader e quella del gioco stanno insieme. Si gioca con <kbd>W</kbd> <kbd>X</kbd> <kbd>A</kbd> <kbd>D</kbd>.</td></tr>
+    <tr><td>4K Loader</td><td>Sviluppato da un amico per caricare i programmi direttamente dall'interfaccia video.</td></tr>
+    <tr><td>Basic 16K</td><td>Il BASIC su EPROM.</td></tr>
+    <tr><td>EPROM 390</td><td>Il primo monitor del floppy: CP/M e BASIC 5.5K da disco.</td></tr>
+    <tr><td>EPROM 1390</td><td>Il bootstrap di NE-DOS 1.5 con il Basic 2.1.</td></tr>
+    <tr><td>EPROM 2390</td><td>NE-DOS G.1 e il Basic grafico, con la scheda video LX.529.</td></tr>
+    <tr><td>EPROM 683</td><td>SONE, "Sistema Operativo Nuova Elettronica", compatibile CP/M, presentato sulla rivista n. 101-102 per sostituire il NE-DOS e usare il vasto software CP/M. La EP.683 è una 2716 da 2 KB che prende il posto della 2708 (EP.1390/2390) sulla LX.390, con qualche modifica alle piste. Richiede le schede LX.382, LX.529 e LX.390, più un'espansione di memoria (LX.392 o LX.386) di almeno 40K. Il sistema esiste in tre versioni, da 40K, 48K e 56K: si sceglie quella adatta alla RAM installata, e più è grande più memoria resta ai programmi. Lo stesso numero presentava un disco rigido da 15 MB (scheda LX.683): il firmware lo cerca all'accensione ma qui non è emulato, quindi si avvia dal floppy. Il firmware dell'emulatore è una revisione successiva a quella della rivista (H rev 4.8 e FS rev 1.7, invece di FS rev 4.2 e 1.6). Fonte: <a href="https://www.z80ne.com/ita/software.asp" target="_blank" rel="noopener">z80ne.com</a>.</td></tr>
+  </table>
+  </div>
+  <p class="note">I dischi e i nastri si trovano su <a href="https://www.z80ne.com/ita/software.asp" target="_blank" rel="noopener">z80ne.com</a>:
+    si trascinano sui drive o sul registratore dell'emulatore.</p>
+
+  <h2>Grazie</h2>
+  <p><b>Nuova Elettronica</b>, per la rivista e per un progetto che ha fatto nascere tante passioni.</p>
+  <p><b><a href="https://www.z80ne.com/" target="_blank" rel="noopener">z80ne.com</a></b>, per aver raccolto e conservato schemi, articoli,
+    ROM e dischi: senza questa documentazione l'emulatore non esisterebbe.</p>
+  <p><b>Marcel de Kogel</b>, autore del core Z80 portabile su cui si basava la mia versione DOS del 1998.</p>
+  <p>Questa versione web è stata scritta con l'aiuto di <b>Claude</b> (Anthropic).</p>
+
+  <p style="margin-top:36px"><a class="cta" href="index.html">▶ Avvia l'emulatore</a></p>
+</div>
+</body>
+</html>

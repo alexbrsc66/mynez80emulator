@@ -1,0 +1,1360 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>N.E. Z80 Emulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #17130f;
+  --bg2: #221b14;
+  --ink: #e9e1d3;
+  --muted: #a89c88;
+  --line: #3a3027;
+  --accent: #7dffa0;
+  --phos: 110, 255, 150;
+  --case1: #d9d2bf;
+  --case2: #b9b09a;
+  --case3: #8f876f;
+  --led: #ff3b24;
+}
+:root[data-theme="light"] { --bg: #efe9df; --bg2: #e3dccf; --ink: #241d16; --muted: #6f6454; --line: #cfc5b4; --accent: #1f8a45; }
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: radial-gradient(1200px 700px at 30% 0%, var(--bg2), var(--bg)) fixed;
+  color: var(--ink);
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  min-height: 100vh;
+}
+header {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px 28px;
+  padding: 18px 24px 10px; max-width: 1400px; margin: 0 auto;
+}
+h1 { font-family: 'IBM Plex Mono', monospace; font-size: 20px; margin: 0; letter-spacing: .04em; }
+h1 small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+.chips { display: flex; gap: 10px; flex-wrap: wrap; flex-basis: 100%; justify-content: center; }
+.navgrp { display: flex; align-items: center; gap: 10px; margin-left: auto; flex-wrap: wrap; }
+.chip {
+  background: none; border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 4px; cursor: pointer;
+  color: var(--muted); font: 12px 'IBM Plex Sans', sans-serif; display: flex; flex-direction: column; align-items: center; gap: 3px;
+  transition: border-color .15s, transform .15s;
+}
+.chip img { width: 104px; height: 53px; image-rendering: pixelated; display: block; border-radius: 3px; }
+.chip:hover { border-color: var(--muted); transform: translateY(-1px); }
+.chip[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); box-shadow: 0 0 0 1px var(--accent) inset; }
+main {
+  max-width: 1400px; margin: 0 auto; padding: 10px 24px 24px;
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: 28px; align-items: start;
+}
+@media (max-width: 980px) { main { grid-template-columns: 1fr; } .board-wrap { max-width: 460px; margin: 0 auto; width: 100%; } }
+@media (max-width: 600px) { header, main { padding-left: 16px; padding-right: 16px; } .chip img { width: 78px; height: 40px; } }
+
+/* ---------- monitor CRT ---------- */
+.monitor { display: flex; flex-direction: column; align-items: center; }
+.case {
+  width: 100%; max-width: 900px;
+  background: linear-gradient(160deg, var(--case1), var(--case2) 60%, var(--case3));
+  border-radius: 26px 26px 18px 18px;
+  padding: 4.5% 5% 3%;
+  box-shadow: 0 30px 60px rgba(0,0,0,.55), inset 0 2px 0 rgba(255,255,255,.5), inset 0 -6px 12px rgba(0,0,0,.25);
+  position: relative;
+}
+.bezel {
+  background: linear-gradient(180deg, #2a2822, #15140f);
+  border-radius: 22px; padding: 4.2%;
+  box-shadow: inset 0 6px 18px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.4);
+}
+.screen {
+  position: relative; aspect-ratio: 4 / 3; border-radius: 9% / 11%; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #0c1a10 0%, #050b07 75%, #020403 100%);
+  box-shadow: inset 0 0 40px rgba(0,0,0,.95), inset 0 0 4px rgba(0,0,0,1);
+}
+.screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.screen canvas.glow { filter: blur(5px) brightness(1.4); opacity: .75; mix-blend-mode: screen; }
+.screen .scan {
+  position: absolute; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0,0,0,.38) 0 1px, transparent 1px 3px);
+}
+.screen .glass {
+  position: absolute; inset: 0; pointer-events: none;
+  background:
+    radial-gradient(ellipse at 30% 18%, rgba(255,255,255,.10), transparent 40%),
+    radial-gradient(ellipse at 50% 50%, transparent 72%, rgba(0,0,0,.35) 100%);
+}
+.screen.off canvas { opacity: 0; }
+.nosignal {
+  position: absolute; inset: 0; display: none; align-items: center; justify-content: center; text-align: center;
+  font: 600 15px 'IBM Plex Mono', monospace; color: rgba(var(--phos), .35); letter-spacing: .2em;
+  text-shadow: 0 0 8px rgba(var(--phos), .4);
+}
+.screen.off .nosignal { display: flex; }
+.case-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 2.4%; padding: 0 1%; }
+.brand { font: 600 13px 'IBM Plex Mono', monospace; color: #5f5848; letter-spacing: .18em; text-shadow: 0 1px 0 rgba(255,255,255,.45); }
+.knobs { display: flex; align-items: center; gap: 14px; }
+.knob { width: 22px; height: 22px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #6d6656, #2c2922); box-shadow: 0 2px 3px rgba(0,0,0,.5); }
+.power { width: 9px; height: 9px; border-radius: 50%; background: #3c1a12; box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+.power.on { background: #7dff8a; box-shadow: 0 0 8px #7dff8a; }
+.stand { width: 34%; height: 18px; background: linear-gradient(180deg, var(--case3), #5c5645); border-radius: 0 0 12px 12px; box-shadow: 0 14px 24px rgba(0,0,0,.5); }
+
+/* ---------- comandi ---------- */
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 22px; width: 100%; max-width: 900px; }
+.btn {
+  background: var(--bg2); color: var(--ink); border: 1px solid var(--line); border-radius: 7px;
+  padding: 7px 12px; font: 13px 'IBM Plex Sans', sans-serif; cursor: pointer;
+}
+.btn:hover { border-color: var(--muted); }
+.btn kbd { font: 11px 'IBM Plex Mono', monospace; color: var(--muted); margin-left: 6px; }
+.status { margin-left: auto; font: 12px 'IBM Plex Mono', monospace; color: var(--muted); }
+.help {
+  width: 100%; max-width: 900px; margin-top: 16px; font-size: 14px; line-height: 1.55; color: var(--muted);
+  border-top: 1px solid var(--line); padding-top: 14px;
+}
+.help b { color: var(--ink); font-weight: 600; }
+.help kbd {
+  font: 12px 'IBM Plex Mono', monospace; color: var(--ink); border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 5px; background: var(--bg2);
+}
+
+/* ---------- scheda tastiera/display ---------- */
+.board-wrap { position: relative; }
+.board { position: relative; width: 100%; border-radius: 6px; overflow: hidden; box-shadow: 0 24px 50px rgba(0,0,0,.55); user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+.board img { display: block; width: 100%; height: auto; }
+.digit { position: absolute; }
+.digit svg { width: 100%; height: 100%; display: block; }
+.seg { fill: #2a0b09; transition: fill .04s; }
+.seg.on { fill: var(--led); filter: drop-shadow(0 0 2px rgba(255,70,40,.95)) drop-shadow(0 0 6px rgba(255,40,20,.6)); }
+/* sulla foto della scheda si disegnano solo i segmenti accesi: quelli spenti sono quelli veri della foto */
+.board .seg:not(.on) { fill: transparent; }
+.hk {
+  position: absolute; background: transparent; border: 0; padding: 0; cursor: pointer; border-radius: 6px;
+  transition: transform .05s, box-shadow .05s, background .05s;
+}
+.hk:hover { box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.hk.down { background: rgba(0,0,0,.35); transform: translateY(2px) scale(.97); box-shadow: inset 0 3px 6px rgba(0,0,0,.6); }
+.hk.ctrl.latched { box-shadow: 0 0 0 3px #ffd34d, 0 0 14px rgba(255,211,77,.7); }
+.board-cap { font-size: 12.5px; color: var(--muted); margin-top: 10px; line-height: 1.5; }
+.board-wrap > .deck:first-child { margin-top: 0; }
+.board-wrap > .fdeck + .board { margin-top: 18px; }
+.board-cap b { color: var(--ink); font-weight: 600; }
+
+/* ---------- mobile consolle (vista "Mobile") ---------- */
+.viewsel { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.infolink { text-decoration: none; }
+.navbtn { display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; font: 600 14px 'IBM Plex Sans', sans-serif; border-radius: 9px; }
+.navbtn .ico { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.navbtn .ico .fill { fill: currentColor; stroke: none; opacity: .55; }
+.navbtn:hover { color: var(--ink); }
+.viewsel .navbtn[aria-pressed="true"] { color: var(--accent); }
+.infolink.navbtn { color: var(--ink); }
+.viewsel button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
+.console { width: 100%; max-width: 1280px; filter: drop-shadow(0 30px 40px rgba(0,0,0,.55)); }
+.console[hidden] { display: none; }
+.c-top { height: 22px; margin: 0 3%; border-radius: 14px 14px 0 0;
+  background: linear-gradient(180deg, #7ea5dd, #4f7cc0); box-shadow: inset 0 2px 0 rgba(255,255,255,.35); }
+.c-shell { background: linear-gradient(90deg, #3d69ad, #5a88cc 8%, #5a88cc 92%, #3d69ad); padding: 0 2.2%; border-radius: 4px 4px 0 0; }
+.c-face { display: flex; gap: 2.4%; align-items: stretch; padding: 3%;
+  background: linear-gradient(180deg, #e3e6e8, #c9ced2); border: 1px solid #9aa3aa; border-bottom: 0;
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.7); position: relative; }
+.c-face::before, .c-face::after { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f4f4f4, #7c858c); top: 10px; }
+.c-face::before { left: 10px; } .c-face::after { right: 10px; }
+.c-monitor { flex: 1 1 auto; min-width: 0; background: linear-gradient(180deg, #2b2b2b, #111); padding: 3.2%; border-radius: 10px;
+  box-shadow: inset 0 4px 14px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.6); }
+main.mobile { grid-template-columns: 1fr; }
+main.mobile .board-wrap { display: none; }
+main.mobile .console, main.mobile .bar, main.mobile .help { max-width: 1280px; }
+.c-drives { min-height: 230px; flex: 0 0 auto !important; }
+.c-finfo { display: none; }
+.c-drives { min-height: 300px; }
+.vdrive .slot { flex: 1 1 auto; min-height: 90px; }
+.vinfo { width: 86%; margin-top: 8px; padding: 6px 6px 5px; border-radius: 3px; background: #121212; border: 1px solid #000;
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.8); font: 10px/1.35 'IBM Plex Mono', monospace; color: #8c8c8c; text-align: center; }
+.vinfo .vname { color: #e8dfc8; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vinfo .vfmt { color: #9aa; } .vinfo .vboot { color: #7f9; } .vinfo .vboot.warn { color: #ffd34d; }
+.vinfo .vdirty { color: #ffb86b; }
+.vbtns { display: flex; justify-content: center; gap: 4px; margin-top: 6px; }
+.vbtns button { background: #262626; border: 1px solid #000; color: #ccc; border-radius: 3px; font-size: 12px; line-height: 1; padding: 3px 5px; cursor: pointer; }
+.vbtns button:hover { color: #fff; background: #333; }
+.vbtns button[disabled] { opacity: .35; cursor: default; }
+.vbtns button.on { color: #ffd34d; }
+.vdrive .vlabel { display: none; }
+/* drive orizzontali (5"1/4 uno sopra l'altro) */
+.c-drives.horiz { flex-direction: column; min-height: 0; gap: 8px; padding: 8px; }
+.c-drives.horiz .vdrive { flex: none; display: grid; grid-template-columns: 1fr 40px; grid-template-rows: auto auto; align-items: center;
+  column-gap: 10px; padding: 12px 12px 10px; background: linear-gradient(180deg, #2c2c2c, #1d1d1d 60%, #161616); }
+.c-drives.horiz .vdrive .slot { grid-column: 1; grid-row: 1; width: 100%; height: 12px; min-height: 0; flex: none; }
+.c-drives.horiz .vdrive.loaded .slot::after { left: 4%; right: 4%; top: 30%; bottom: 30%; border-left: 0; border-top: 2px solid #3a3a3a; }
+.c-drives.horiz .vdrive .lever { grid-column: 2; grid-row: 1; width: 12px; height: 34px; min-height: 0; margin: 0 auto; transform: none; }
+.c-drives.horiz .vdrive.loaded .lever { transform: rotate(90deg); }
+.c-drives.horiz .vdrive .vled { position: absolute; left: 12px; bottom: 12px; }
+.c-drives.horiz .vinfo { grid-column: 1 / span 2; grid-row: 2; width: auto; margin: 10px 0 0 18px; display: grid; grid-template-columns: 1fr auto;
+  column-gap: 8px; text-align: left; padding: 5px 8px; }
+.c-drives.horiz .vinfo .vname { grid-column: 1; }
+.c-drives.horiz .vinfo .vfmt, .c-drives.horiz .vinfo .vboot, .c-drives.horiz .vinfo .vdirty { grid-column: 1; }
+.c-drives.horiz .vinfo .vbtns { grid-column: 2; grid-row: 1 / span 4; flex-direction: column; justify-content: center; margin-top: 0; }
+.c-drives.horiz .vdrive .vnum { display: none; }
+.c-finfo .deck { margin: 0; padding: 8px 9px; border-radius: 6px; background: linear-gradient(180deg, #1d1d1d, #0e0e0e); box-shadow: inset 0 2px 8px rgba(0,0,0,.8); }
+.c-finfo .deck-head { margin-bottom: 6px; } .c-finfo .deck-title { font-size: 9px; letter-spacing: .1em; }
+.c-finfo .drives { gap: 6px; margin-bottom: 0; }
+.c-finfo .drive { padding: 6px 8px; background: #111; }
+.c-finfo .drive .slot { display: none; }
+.c-finfo .dhead { margin-bottom: 2px; } .c-finfo .dname { font-size: 9.5px; }
+.c-finfo .dinfo { margin-top: 0; font-size: 11px; line-height: 1.35; }
+.c-finfo .drive:not(.loaded) .dinfo::before { content: "vuoto"; color: #6d6656; }
+.c-finfo .tbtns { gap: 4px; margin-top: 5px; } .c-finfo .tbtns .btn { padding: 3px 7px; font-size: 10.5px; }
+.c-finfo .fdeck > .tinfo { display: none; }
+.c-finfo .btn.small { font-size: 10px; padding: 2px 6px; }
+.c-bay { flex: 0 0 36%; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.c-tape .deck { margin: 0; padding: 8px; border-radius: 6px; box-shadow: inset 0 2px 8px rgba(0,0,0,.8); background: linear-gradient(180deg, #1d1d1d, #0e0e0e); }
+.c-tape .deck-head { margin-bottom: 6px; } .c-tape .deck-title { font-size: 9px; letter-spacing: .1em; }
+.c-tape .cassette { padding: 6px 6px; min-height: 38px; gap: 4px; } .c-tape .reel { width: 20px; height: 20px; }
+.c-tape .label { font-size: 9.5px; } .c-tape .tbar { margin: 6px 0 4px; }
+.c-tape .tinfo { display: none; } .c-tape .tmsg { font-size: 9.5px; min-height: 0; margin-top: 4px; }
+.c-tape .tbtns { gap: 4px; margin-top: 6px; } .c-tape .tbtns .btn { padding: 3px 6px; font-size: 10.5px; }
+.c-drives { display: flex; gap: 6%; padding: 2% 3%; background: linear-gradient(180deg, #1b1b1b, #0c0c0c);
+  border-radius: 4px; box-shadow: inset 0 2px 8px rgba(0,0,0,.9), 0 1px 0 rgba(255,255,255,.5); }
+.vdrive { flex: 1 1 0; min-width: 0; position: relative; cursor: pointer; border-radius: 3px;
+  background: linear-gradient(90deg, #262626, #3a3a3a 45%, #222); border: 1px solid #000;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.12); display: flex; flex-direction: column; align-items: center; padding: 10% 0 8%; }
+.vdrive.drag { box-shadow: 0 0 0 2px var(--accent); }
+.vdrive .slot { width: 22%; flex: 1 1 auto; background: #050505; border-radius: 2px; box-shadow: inset 0 0 4px #000; position: relative; overflow: hidden; }
+.vdrive.loaded .slot::after { content: ""; position: absolute; left: 30%; right: 30%; top: 4%; bottom: 4%; background: #1d1d1d; border-left: 2px solid #3a3a3a; }
+.vdrive .lever { width: 62%; height: 4.5%; min-height: 8px; margin: 12% 0 10%; border-radius: 2px;
+  background: linear-gradient(180deg, #555, #1c1c1c); box-shadow: 0 2px 2px rgba(0,0,0,.6); transition: transform .2s; }
+.vdrive.loaded .lever { transform: rotate(90deg) scale(.55); }
+.vdrive .vled { width: 7px; height: 7px; border-radius: 50%; background: #3c1a12; }
+.vdrive .vled.on { background: var(--led); box-shadow: 0 0 8px var(--led); }
+.vdrive .vlabel { position: absolute; top: 12%; left: 4%; writing-mode: vertical-rl; transform: rotate(180deg);
+  font: 600 9.5px 'IBM Plex Mono', monospace; color: #9a9a9a; letter-spacing: .08em; white-space: nowrap; overflow: hidden; max-height: 70%; }
+.vdrive.loaded .vlabel { color: #e8dfc8; }
+.vdrive .vnum { position: absolute; bottom: 3%; right: 7%; font: 600 9px 'IBM Plex Mono', monospace; color: #777; }
+.vdrive .veject { position: absolute; top: 3%; right: 6%; background: none; border: 0; color: #888; font-size: 12px; cursor: pointer; padding: 0; }
+.vdrive .veject:hover { color: #fff; }
+.c-deck { background: linear-gradient(180deg, #d7dadc, #eef0f1 30%, #c2c7cb); padding: 2.2% 3.5% 2.6%;
+  border-left: 1px solid #9aa3aa; border-right: 1px solid #9aa3aa; }
+.c-deck-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px;
+  font: 600 10.5px 'IBM Plex Mono', monospace; letter-spacing: .12em; color: #5b6168; text-transform: uppercase; }
+.kbsel { display: flex; gap: 4px; }
+.kbsel button { font: 600 10.5px 'IBM Plex Mono', monospace; letter-spacing: .06em; padding: 3px 8px; border-radius: 4px;
+  border: 1px solid #9aa3aa; background: #e9ecee; color: #4a5157; cursor: pointer; }
+.kbsel button[aria-pressed="true"] { background: #2f3438; color: #fff; border-color: #2f3438; }
+.c-kbd .kbd-wrap { margin-top: 0; max-width: none; background: linear-gradient(180deg, #2c2f32, #1c1f22); border-color: #111; box-shadow: inset 0 2px 8px rgba(0,0,0,.7); }
+.c-kbd .kbd-head > span:first-child { visibility: hidden; }
+.c-base { height: 26px; background: linear-gradient(180deg, #2b2b2b, #0e0e0e); border-radius: 0 0 6px 6px; }
+/* tastierino esadecimale compatto dentro il mobile */
+.hexpad { display: flex; gap: 4%; align-items: center; justify-content: center; padding: 14px 16px; border-radius: 10px;
+  background: linear-gradient(180deg, #2f3a33, #222a25); box-shadow: inset 0 2px 8px rgba(0,0,0,.7); flex-wrap: wrap; row-gap: 12px; }
+.hp-disp { display: flex; gap: 6px; padding: 10px 12px; background: #120505; border-radius: 6px; box-shadow: inset 0 0 10px #000; }
+.hp-disp .digit { position: static; width: 36px; height: 46px; }
+.hp-keys { display: grid; grid-template-columns: repeat(5, 46px); grid-auto-rows: 42px; gap: 6px; }
+.hp-keys button { border-radius: 6px; border: 1px solid #10243f; cursor: pointer; font: 600 17px 'IBM Plex Sans', sans-serif; color: #e8eef6;
+  background: linear-gradient(180deg, #5d8fc4, #3d6ea5); box-shadow: 0 3px 0 #1d3d63, inset 0 1px 0 rgba(255,255,255,.35); }
+.hp-keys button.down { transform: translateY(2px); box-shadow: 0 1px 0 #1d3d63, inset 0 2px 4px rgba(0,0,0,.5); }
+.hp-keys .hp-res { background: linear-gradient(180deg, #3a3a3a, #111); border-color: #000; box-shadow: 0 3px 0 #000; font-size: 10px; }
+.hp-keys .hp-ctl { background: linear-gradient(180deg, #e85a4a, #b8301f); border-color: #6d160c; box-shadow: 0 3px 0 #6d160c; font-size: 10px; }
+.hp-keys .hp-ctl.latched { box-shadow: 0 0 0 3px #ffd34d, 0 0 12px rgba(255,211,77,.7); }
+@media (max-width: 700px) { .hp-keys { grid-template-columns: repeat(5, 38px); grid-auto-rows: 36px; } .hp-disp .digit { width: 22px; height: 34px; } }
+
+/* ---------- tastiera LX.387 ---------- */
+.kbd-wrap {
+  width: 100%; max-width: 900px; margin-top: 22px; padding: 12px 12px 14px; border-radius: 12px;
+  background: linear-gradient(180deg, #3b4a40, #2a352e); border: 1px solid #1c241f;
+  box-shadow: 0 18px 36px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);
+  transition: opacity .25s;
+}
+.kbd-wrap.idle { opacity: .55; }
+.kbd-head { display: flex; justify-content: space-between; gap: 10px; font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .12em; color: #a9bcae; text-transform: uppercase; margin: 0 2px 10px; }
+.kbd-head #kbdMode { color: var(--accent); letter-spacing: .04em; text-transform: none; font-weight: 400; }
+.vkb { display: flex; flex-direction: column; gap: 5px; }
+.vrow { display: flex; gap: 5px; }
+.vrow:nth-child(2) { padding-left: 0; } .vrow:nth-child(3) { padding-left: 0; } .vrow:nth-child(4) { padding-left: 2%; }
+.vrow:last-child { justify-content: center; }
+.vk {
+  min-width: 0; height: 40px; padding: 2px 0; border-radius: 6px; cursor: pointer;
+  background: linear-gradient(180deg, #2b2b2b, #141414); border: 1px solid #000;
+  box-shadow: 0 3px 0 #050505, inset 0 1px 0 rgba(255,255,255,.12);
+  color: #eee; font: 600 15px 'IBM Plex Sans', sans-serif;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.05;
+  transition: transform .04s, box-shadow .04s, background .1s;
+}
+.vk .hi { font-size: 11px; color: #cfcfcf; }
+.vk .sm { font-size: 9.5px; letter-spacing: .04em; text-align: center; }
+.vk.space { flex: 0 0 52% !important; }
+.vk:hover { background: linear-gradient(180deg, #353535, #1b1b1b); }
+.vk.lit, .vk.down { transform: translateY(2px); box-shadow: 0 1px 0 #050505, inset 0 2px 4px rgba(0,0,0,.7); background: linear-gradient(180deg, #1a1a1a, #0d0d0d); }
+.vk.on { box-shadow: 0 3px 0 #050505, 0 0 0 2px #ffd34d inset; color: #ffd34d; }
+.vk[data-mod="lock"] { background: linear-gradient(180deg, #111, #000); }
+.vk.brk { color: #ff8a6a; }
+@media (max-width: 600px) { .vk { height: 32px; font-size: 12px; border-radius: 4px; } .vk .hi { font-size: 9px; } .vk .sm { font-size: 7px; } .vrow, .vkb { gap: 3px; } .kbd-wrap { padding: 8px; } }
+
+/* ---------- floppy ---------- */
+.drives { display: grid; grid-template-columns: 1fr; gap: 10px; margin-bottom: 10px; }
+.drive { border: 1px solid #000; border-radius: 8px; padding: 10px; background: #15120f; }
+.drive.drag { box-shadow: 0 0 0 2px var(--accent) inset; }
+.dhead { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.dname { font: 600 11px 'IBM Plex Mono', monospace; letter-spacing: .14em; color: #b8ab92; }
+.slot { height: 34px; border-radius: 4px; background: linear-gradient(180deg, #050505, #1d1d1d); border: 1px solid #000; display: flex; align-items: center; justify-content: center; padding: 0 10px; }
+.drive.loaded .slot { background: linear-gradient(180deg, #232323, #0b0b0b); }
+.dlabel { font: 12px 'IBM Plex Mono', monospace; color: #6d6656; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drive.loaded .dlabel { color: #e9e1d3; background: #e8dfc8; color: #2a241b; padding: 2px 8px; border-radius: 2px; }
+.dinfo { font-size: 12px; color: var(--muted); margin-top: 6px; min-height: 1em; }
+
+/* ---------- registratore ---------- */
+.deck {
+  margin-top: 18px; padding: 14px; border-radius: 10px;
+  background: linear-gradient(180deg, #2b2620, #1d1914); border: 1px solid var(--line);
+  box-shadow: 0 14px 30px rgba(0,0,0,.4);
+}
+.deck.drag { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.deck-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.deck-title { font: 600 12px 'IBM Plex Mono', monospace; letter-spacing: .14em; color: #b8ab92; text-transform: uppercase; }
+.tled { width: 9px; height: 9px; border-radius: 50%; background: #3c1a12; }
+.tled.on { background: var(--led); box-shadow: 0 0 8px var(--led); }
+.rem { display: inline-flex; align-items: center; gap: 4px; font: 600 9.5px 'IBM Plex Mono', monospace; letter-spacing: .08em; color: #6d6656; }
+.rem i { width: 9px; height: 9px; border-radius: 50%; background: #12301c; box-shadow: inset 0 1px 2px rgba(0,0,0,.6); }
+.rem.on { color: #7dffa0; }
+.rem.on i { background: #4dff7a; box-shadow: 0 0 8px #4dff7a; }
+.cassette {
+  display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 8px;
+  background: #0f0d0b; border: 1px solid #000; min-height: 64px;
+}
+.cassette.loaded { background: linear-gradient(180deg, #e8dfc8, #cfc4a8); }
+.reel { width: 34px; height: 34px; border-radius: 50%; flex: none; background: radial-gradient(circle, #222 0 22%, #555 23% 30%, #2a2a2a 31% 100%); border: 2px solid #111; }
+.cassette.loaded .reel { background: radial-gradient(circle, #eee 0 18%, #333 19% 28%, #6b5a44 29% 100%); }
+.cassette.spin .reel { animation: spin .6s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.label { flex: 1; min-width: 0; text-align: center; font: 13px 'IBM Plex Mono', monospace; color: #6d6656; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cassette.loaded .label { color: #2a241b; }
+.tbar { height: 4px; background: #0f0d0b; border-radius: 2px; margin: 10px 0 8px; overflow: hidden; }
+.tbar div { height: 100%; width: 0; background: var(--accent); transition: width .3s; }
+.tinfo { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.tinfo b { color: var(--ink); font-weight: 600; }
+.btn.small { padding: 3px 9px; font-size: 12px; }
+.tsel { display: flex; align-items: center; gap: 8px; }
+.c-tape .tsel .btn.small { font-size: 9.5px; padding: 2px 6px; }
+.tbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tbtns .btn[disabled] { opacity: .4; cursor: default; }
+.tmsg { margin-top: 8px; font: 12px 'IBM Plex Mono', monospace; color: var(--accent); min-height: 1em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>N.E. Z80 EMULATOR <small>Il computer Z80 di Nuova Elettronica, dall'emulatore DOS di Alessandro Breschi (1998)</small></h1>
+  <div class="navgrp">
+  <div class="viewsel" role="group" aria-label="Vista">Vista:
+      <button class="btn navbtn" type="button" data-view="mobile" title="Il computer nel mobile consolle"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="2.5" width="18" height="13" rx="1.6"/><rect x="5.5" y="4.8" width="9.5" height="8.4" rx="1" class="fill"/><line x1="17.3" y1="6" x2="17.3" y2="12"/><path d="M2 21.5 L4.5 16.5 H19.5 L22 21.5 Z"/><line x1="6.5" y1="19" x2="17.5" y2="19"/></svg><span>Mobile</span></button>
+      <button class="btn navbtn" type="button" data-view="schede" title="Le schede sparse"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="15" rx="1.4"/><rect x="5.5" y="6.5" width="6" height="4" class="fill"/><rect x="13.5" y="6.5" width="5" height="7" class="fill"/><line x1="5.5" y1="14" x2="11.5" y2="14"/><path d="M6 18.5 V21 M9 18.5 V21 M12 18.5 V21 M15 18.5 V21 M18 18.5 V21"/></svg><span>Schede</span></button>
+    </div>
+    <a class="btn navbtn infolink" href="info.html" title="La storia e cosa c'è nell'emulatore"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><line x1="12" y1="10.5" x2="12" y2="17"/><circle cx="12" cy="7.2" r="1.2" class="fill"/></svg><span>Info</span></a>
+  </div>
+  <div class="chips" id="chips" role="group" aria-label="Seleziona EPROM"></div>
+</header>
+
+<main>
+  <section class="monitor" aria-label="Monitor video">
+    <div class="console" id="console" hidden aria-label="Mobile consolle">
+      <div class="c-top"></div>
+      <div class="c-shell">
+        <div class="c-face">
+          <div class="c-monitor" id="cMonitor"></div>
+          <div class="c-bay">
+            <div class="c-drives horiz" id="cDrives" aria-label="Unità floppy"></div>
+            <div class="c-finfo" id="cFinfo" aria-label="Dischi inseriti"></div>
+            <div class="c-tape" id="cTape" aria-label="Registratore"></div>
+          </div>
+        </div>
+        <div class="c-deck">
+          <div class="c-deck-head"><span id="cKbdTitle">Tastiera</span>
+            <div class="kbsel" role="group" aria-label="Tastiera">
+              <button type="button" data-kb="hex">Esadecimale</button><button type="button" data-kb="ascii">Alfanumerica</button>
+            </div>
+          </div>
+          <div class="c-kbd" id="cKbd"></div>
+        </div>
+      </div>
+      <div class="c-base"></div>
+    </div>
+    <div class="case">
+      <div class="bezel">
+        <div class="screen off" id="screen">
+          <canvas id="crt" width="544" height="408"></canvas>
+          <canvas id="crtGlow" class="glow" width="544" height="408"></canvas>
+          <div class="scan"></div>
+          <div class="glass"></div>
+          <div class="nosignal">NESSUN SEGNALE<br>— scheda video non usata dal monitor 1K —</div>
+        </div>
+      </div>
+      <div class="case-foot">
+        <span class="brand">Z80 · VIDEO 32×16</span>
+        <span class="knobs"><span class="knob"></span><span class="knob"></span><span class="power" id="power"></span></span>
+      </div>
+    </div>
+    <div class="stand"></div>
+
+    <div class="kbd-wrap" id="kbdWrap" aria-label="Tastiera alfanumerica LX.387">
+      <div class="kbd-head"><span>Tastiera alfanumerica · LX.387</span><span id="kbdMode"></span></div>
+      <div class="vkb" id="vkb"></div>
+    </div>
+
+    <div class="bar">
+      <button class="btn" id="bReset">Reset <kbd>F3</kbd></button>
+      <button class="btn" id="bPause">Pausa <kbd>F12</kbd></button>
+      <button class="btn" id="bTurbo" title="Cambia il clock dello Z80">Clock 1 MHz (scheda originale)</button>
+      <span class="status" id="status"></span>
+    </div>
+    <div class="help" id="help"></div>
+  </section>
+
+  <aside class="board-wrap" aria-label="Scheda tastiera e display">
+    <div class="board" id="board">
+      <img src="img/board.jpg" alt="Scheda tastiera esadecimale e display a 7 segmenti" draggable="false">
+    </div>
+    <div class="board-cap">
+      <b>Tasto nero</b> = RESET · <b>tasto rosso</b> = CTRL (funzioni: si accende e vale per il tasto successivo) · <b>clic destro</b> su un tasto = CTRL + tasto
+    </div>
+
+    <section class="deck" id="deck" aria-label="Registratore a cassette">
+      <div class="deck-head">
+        <span class="deck-title">Registratore A · LX.385</span>
+        <span class="tsel">
+          <button class="btn small" id="tspeed" type="button" title="Reale: tempi e suono del nastro originale. Veloce: caricamento istantaneo">Nastro: reale</button>
+          <span class="rem" id="trem" title="REM: relè del motore del registratore A (verde = motore acceso)"><i></i>REM</span>
+          <span class="tled" id="tled" title="LED lettura"></span>
+        </span>
+      </div>
+      <div class="cassette" id="cassette">
+        <div class="reel"></div>
+        <div class="label" id="tlabel">Nessuna cassetta</div>
+        <div class="reel"></div>
+      </div>
+      <div class="tbar"><div id="tprog"></div></div>
+      <div class="tinfo" id="tinfo">Trascina qui un file <b>.wav</b> (300/600/1200 bps) o <b>.bin</b>, oppure scegline uno.</div>
+      <div class="tbtns">
+        <label class="btn">Inserisci cassetta…<input type="file" id="tfile" accept=".wav,.bin,.raw,audio/wav" hidden></label>
+        <button class="btn" id="trew" type="button" disabled>Riavvolgi</button>
+        <button class="btn" id="tej" type="button" disabled>Espelli</button>
+      </div>
+      <div class="tmsg" id="tmsg" role="status"></div>
+    </section>
+
+    <section class="deck fdeck" id="fdeck" aria-label="Floppy disk LX.390">
+      <div class="deck-head">
+        <span class="deck-title">Floppy · LX.390 (FD1771)</span>
+        <button class="btn small" id="fsnd" type="button" title="Ronzio del motore e passi della testina">Rumori: sì</button>
+      </div>
+      <div class="drives" id="drives"></div>
+      <div class="tinfo">Trascina un'immagine <b>.dmk</b> o <b>.imd</b> su un drive. NE-DOS: EPROM <b>1390</b>, disco nel drive 0, poi <kbd>Spazio</kbd>.
+        Le modifiche restano in memoria: con <b>Salva</b> scarichi il disco aggiornato in formato DMK.</div>
+    </section>
+  </aside>
+</main>
+
+<script src="z80.js?v=41"></script>
+<script src="machine.js?v=41"></script>
+<script src="roms.js?v=41"></script>
+<script src="tape.js?v=41"></script>
+<script src="disk.js?v=41"></script>
+<script src="video529.js?v=41"></script>
+<script>
+'use strict';
+// ------------------------------------------------------------------ dati
+const FONT = (() => { // font.c: 64 glifi 0x20..0x5F, 8 righe, pixel nei bit 7..3
+  const src = [
+    0,0,0,0,0,0,0,0, 0x20,0x20,0x20,0x20,0,0,0x20,0, 0x50,0x50,0x50,0,0,0,0,0, 0x50,0x50,0xF8,0x50,0xF8,0x50,0x50,0,
+    0x20,0x78,0xA0,0x70,0x28,0xF0,0x20,0, 0xC0,0xC8,0x10,0x20,0x40,0x98,0x18,0, 0x60,0x90,0xA0,0x40,0xA8,0x90,0x68,0, 0x60,0x20,0x40,0,0,0,0,0,
+    0x10,0x20,0x40,0x40,0x40,0x20,0x10,0, 0x40,0x20,0x10,0x10,0x10,0x20,0x40,0, 0,0x20,0xA8,0x70,0xA8,0x20,0,0, 0,0x20,0x20,0xF8,0x20,0x20,0,0,
+    0,0,0,0,0x60,0x20,0x40,0, 0,0,0,0xF8,0,0,0,0, 0,0,0,0,0,0x60,0x60,0, 0,0x08,0x10,0x20,0x40,0x80,0,0,
+    0x70,0x88,0x98,0xA8,0xC8,0x88,0x70,0, 0x20,0x60,0x20,0x20,0x20,0x20,0x70,0, 0x70,0x88,0x08,0x10,0x20,0x40,0xF8,0, 0x70,0x88,0x08,0x30,0x08,0x88,0x70,0,
+    0x10,0x30,0x50,0x90,0xF8,0x10,0x10,0, 0xF8,0x80,0xF0,0x08,0x08,0x88,0x70,0, 0x30,0x40,0x80,0xF0,0x88,0x88,0x70,0, 0xF8,0x08,0x10,0x20,0x40,0x40,0x40,0,
+    0x70,0x88,0x88,0x70,0x88,0x88,0x70,0, 0x70,0x88,0x88,0x78,0x08,0x10,0x60,0, 0,0x60,0x60,0,0x60,0x60,0,0, 0,0x60,0x60,0,0x60,0x20,0x40,0,
+    0x10,0x20,0x40,0x80,0x40,0x20,0x10,0, 0,0xF8,0,0xF8,0,0,0,0, 0x40,0x20,0x10,0x08,0x10,0x20,0x40,0, 0x70,0x88,0x10,0x20,0x20,0,0x20,0,
+    0x70,0x88,0xB8,0xB8,0xB8,0x80,0x70,0, 0x70,0x88,0x88,0x88,0xF8,0x88,0x88,0, 0xF0,0x88,0x88,0xF0,0x88,0x88,0xF0,0, 0x70,0x88,0x80,0x80,0x80,0x88,0x70,0,
+    0xE0,0x90,0x88,0x88,0x88,0x90,0xE0,0, 0xF8,0x80,0x80,0xF0,0x80,0x80,0xF8,0, 0xF8,0x80,0x80,0xF0,0x80,0x80,0x80,0, 0x70,0x88,0x80,0xB8,0x88,0x88,0x70,0,
+    0x88,0x88,0x88,0xF8,0x88,0x88,0x88,0, 0x70,0x20,0x20,0x20,0x20,0x20,0x70,0, 0x38,0x10,0x10,0x10,0x90,0x90,0x60,0, 0x88,0x90,0xA0,0xC0,0xA0,0x90,0x88,0,
+    0x80,0x80,0x80,0x80,0x80,0x80,0xF8,0, 0x88,0xD8,0xA8,0x88,0x88,0x88,0x88,0, 0x88,0xC8,0xA8,0x98,0x88,0x88,0x88,0, 0xF8,0x88,0x88,0x88,0x88,0x88,0xF8,0,
+    0xF0,0x88,0x88,0xF0,0x80,0x80,0x80,0, 0x70,0x88,0x88,0x88,0xA8,0x90,0x68,0, 0xF0,0x88,0x88,0xF0,0xA0,0x90,0x88,0, 0x70,0x88,0x80,0x70,0x08,0x88,0x70,0,
+    0xF8,0x20,0x20,0x20,0x20,0x20,0x20,0, 0x88,0x88,0x88,0x88,0x88,0x88,0x70,0, 0x88,0x88,0x88,0x88,0x88,0x50,0x20,0, 0x88,0x88,0x88,0xA8,0xA8,0xA8,0x50,0,
+    0x88,0x88,0x50,0x20,0x50,0x88,0x88,0, 0x88,0x88,0x88,0x50,0x20,0x20,0x20,0, 0xF8,0x08,0x10,0x20,0x40,0x80,0xF8,0, 0x70,0x40,0x40,0x40,0x40,0x40,0x70,0,
+    0,0x80,0x40,0x20,0x10,0x08,0,0, 0x70,0x10,0x10,0x10,0x10,0x10,0x70,0, 0x20,0x50,0x88,0,0,0,0,0, 0,0,0,0,0,0,0xF8,0,
+  ];
+  return Uint8Array.from(src);
+})();
+
+// glifo 8x12 di una cella video (come UpdateVideo() di emul.c): ritorna [12 righe bitmask, inverso]
+function cellRows(v, out) {
+  out.fill(0);
+  const mode = v & 0xc0;
+  if (mode === 0x80) { // semigrafica 2x3
+    const b = v & 0x3f;
+    const put = (r0, mask) => { for (let r = r0; r < r0 + 4; r++) out[r] |= mask; };
+    if (b & 0x20) put(0, 0xf0); if (b & 0x10) put(0, 0x0f);
+    if (b & 0x08) put(4, 0xf0); if (b & 0x04) put(4, 0x0f);
+    if (b & 0x02) put(8, 0xf0); if (b & 0x01) put(8, 0x0f);
+    return false;
+  }
+  // Scheda video LX.388: MC6847 con generatore di caratteri interno, 64 caratteri, usa solo
+  // i bit D0-D5 (00h-1Fh = @A..Z[\]^_, 20h-3Fh = spazio!"#..?). Niente minuscole né graffe:
+  // 'a' (61h) appare come '!', '{' (7Bh) come ';', DEL (7Fh) come '?', esattamente come sulla scheda.
+  let c = v & 0x3f;
+  if (c < 0x20) c += 0x40;
+  const g = (c - 0x20) * 8;
+  for (let r = 0; r < 8; r++) out[3 + r] = FONT[g + r] >> 2;
+  return mode === 0xc0;
+}
+
+const ROM_KEYS = ['cpu1k', 'cater', 'cpu4k', 'basic', 'ep390', 'ep1390', 'ep2390', 'ep683'];
+const HELP = [
+  `<b>Monitor 1K.</b> Tasti <kbd>0</kbd>–<kbd>9</kbd> <kbd>A</kbd>–<kbd>F</kbd> = tastiera esadecimale. Le funzioni del monitor si ottengono con <kbd>Ctrl</kbd> + tasto
+   (codici 10h–17h e 1Fh: <kbd>Ctrl</kbd>+<kbd>1</kbd>…<kbd>7</kbd>, <kbd>Ctrl</kbd>+<kbd>F</kbd>), oppure col tasto rosso sulla scheda o col clic destro.
+   <b>Cassetta:</b> inserisci un WAV nel registratore, poi <kbd>Ctrl</kbd>+<kbd>6</kbd> e <kbd>A</kbd> (registratore A): con il nastro veloce i dati vanno subito in memoria.
+   <br><b>BASIC 5.5K da nastro:</b> cassetta "basic 1ª parte" → <kbd>Ctrl</kbd>+<kbd>6</kbd>, <kbd>A</kbd> → un tasto qualsiasi →
+   cassetta "basic 2ª parte" → <kbd>Ctrl</kbd>+<kbd>4</kbd> (GO). Il video si accende e la tastiera del PC passa da sola alla tastiera ASCII.
+   Il BASIC è in italiano: <kbd>SCRIVI</kbd>, <kbd>LISTA</kbd>, <kbd>ESEGUI</kbd>, <kbd>CANCELLA</kbd>, <kbd>CARICA</kbd>, <kbd>REGISTRA</kbd>,
+   <kbd>SE</kbd>…<kbd>ALLORA</kbd>, <kbd>PER</kbd>…<kbd>FINO</kbd>…<kbd>PASSO</kbd>, <kbd>INCREMENTA</kbd>, <kbd>VA A</kbd>, <kbd>CHIAMA</kbd>, <kbd>RITORNA</kbd>, <kbd>RICHIEDI</kbd>, <kbd>NOTA</kbd>.`,
+  `<b>4K Loader + Caterpillar.</b> Il gioco parte da solo all'accensione: il Loader trova la EPROM di Caterpillar nello zoccolo
+   del programmatore (firma <kbd>C9</kbd> a 9000h), la copia in RAM e la lancia.
+   Comandi: <kbd>W</kbd> su, <kbd>X</kbd> giù, <kbd>A</kbd> sinistra, <kbd>D</kbd> destra (anche con le frecce); <kbd>Spazio</kbd> per iniziare.
+   Il gioco vuole le lettere minuscole: tieni Caps Lock (SHIFT LOCK) spento.`,
+  `<b>4K Loader (LDR 2.0, ESEN 1984).</b> <kbd>J</kbd> + indirizzo + <kbd>Invio</kbd> salta a un indirizzo; <kbd>P</kbd> programmatore di EPROM.
+   <kbd>L</kbd> (caricamento da cassetta) non è emulato, come nell'emulatore DOS.`,
+  `<b>Basic 16K.</b> ROM a 0000h–3FFFh, RAM sopra. In inglese: <kbd>PRINT</kbd>, <kbd>LIST</kbd>, <kbd>RUN</kbd>… Al via premi Invio a MEMORY SIZE e attendi il test della memoria.`,
+  `<b>EPROM 390 (interfaccia floppy LX.390).</b> "MONITOR V1.0" a F000h, parte all'accensione; il monitor 1K resta a 8000h.
+   Comandi (lettera + parametri esadecimali separati da virgola, poi <kbd>Invio</kbd>): <kbd>D</kbd> dump (es. <kbd>DF000,F03F</kbd>),
+   <kbd>S</kbd> modifica memoria, <kbd>F</kbd> riempi, <kbd>G</kbd> vai a indirizzo, <kbd>H</kbd> somma/differenza, <kbd>I</kbd>/<kbd>O</kbd> porte,
+   <kbd>M</kbd> riavvia, <kbd>B</kbd> boot da floppy, <kbd>R</kbd>/<kbd>L</kbd> lettura/scrittura settori.
+   <b>Dischi di avvio da 128 byte/settore</b>: nel drive 0 metti per esempio <i>CH77</i> o <i>CH78</i> (CP/M 2.2, prompt <kbd>A&gt;</kbd>, poi <kbd>DIR</kbd>),
+   <i>CH71</i> (bootstrap NE-DOS) o <i>basic55k.imd</i> (BASIC 5.5K), poi premi <kbd>B</kbd>.`,
+  `<b>EPROM 1390 (NE-DOS 1.0/1.5).</b> "BOOTSTRAPPING VERSION 1.0" a F000h, tutta l'altra memoria è RAM.
+   Inserisci un disco NE-DOS nel <b>drive 0</b> (pannello Floppy), poi premi <kbd>Spazio</kbd>: parte NE-DOS e, sui dischi di sistema, il Basic 2.1 (in inglese: <kbd>LIST</kbd>, <kbd>RUN</kbd>, <kbd>PRINT</kbd>…).
+   <kbd>BREAK</kbd> (<kbd>Pausa</kbd>/<kbd>F9</kbd>) interrompe i programmi. Dischi: <a href="https://www.z80ne.com/ita/software.asp" target="_blank" rel="noopener">z80ne.com</a>.`,
+  `<b>EPROM 2390 + scheda video grafica LX.529.</b> "GRAFIC - MONITOR 1.0": 80 colonne × 24 righe, minuscole, reverse, sottolineato, lampeggio, semigrafica e grafica 320×144.
+   <kbd>Esc</kbd> = bootstrap: inserisci nel drive 0 il disco <b>NE-DOS G.1</b> (es. <i>basicg10+dosg1.dmk</i>) e premi un tasto. <kbd>Invio</kbd> = prova del video.
+   Il Basic G.1.0 è in inglese; <kbd>SET(x,y)</kbd>/<kbd>RESET(x,y)</kbd> per la semigrafica, <kbd>CMD"DIR"</kbd> per l'elenco dei file.`,
+  `<b>EPROM 683 + LX.529: SONE, "Sistema Operativo Nuova Elettronica"</b>, compatibile CP/M (rivista n. 101-102). "NEW FIRMWARE Vers. H rev 4.8" a F000h. Cerca prima il disco rigido (non emulato) e poi si avvia da solo dal floppy:
+   metti nel <b>drive 0</b> il disco di sistema SONE (es. <i>sone_fd.dmk</i>, settori 1–10 da 256 byte) e attendi il prompt <kbd>A&gt;</kbd>.
+   Comandi in stile CP/M: <kbd>DIR</kbd>, <kbd>DIR B:</kbd>, <kbd>B:</kbd>, <kbd>PIP</kbd>, <kbd>MBASIC</kbd>. Il disco base è un sistema da 40K:
+   i programmi più grandi (ad esempio i giochi recenti di <i>Games_SONE_1.imd</i>, scritti nel 2026) vogliono SONE 48K/56K.
+   Per crearlo: <kbd>PPUTSYS</kbd> (la utility per duplicare il sistema; per formattare si usa <kbd>FFORMAT</kbd>), scrivi <kbd>56</kbd> + <kbd>Invio</kbd>, premi un tasto (riscrive il sistema sul disco del drive 0), poi RESET.
+   Salva il disco modificato con il pulsante del drive per non doverlo rifare.`
+];
+
+// ------------------------------------------------------------------ macchina
+const b64 = (s) => Uint8Array.from(atob(s), (ch) => ch.charCodeAt(0));
+const m = new NEMachine(Z80);
+m.fdc = new FD1771(m); // interfaccia floppy LX.390 (sempre presente sulle porte D0-D7)
+// scheda video grafica LX.529 (attiva solo con la configurazione EPROM 2390)
+m.vg = new LX529(m, Uint8Array.from(atob(ROM_DATA.ep529), (c) => c.charCodeAt(0)), Uint8Array.from(atob(ROM_DATA.ep530), (c) => c.charCodeAt(0)));
+// Audio: i browser lo sbloccano solo dopo un gesto dell'utente (tasto o clic)
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch (e) {}
+}
+window.addEventListener('keydown', unlockAudio, true);
+window.addEventListener('pointerdown', unlockAudio, true);
+
+// ---- rumori del drive floppy (sintetizzati: niente registrazioni)
+let floppySounds = recall('ne-fsnd') !== '0';
+let motorNodes = null, whiteBuf = null, brownBuf = null, stepCursor = 0, lastHeadLoad = 0;
+const fsReady = () => floppySounds && audioCtx && audioCtx.state === 'running';
+function noiseBuffers() {
+  if (whiteBuf) return;
+  const n = audioCtx.sampleRate * 2;
+  whiteBuf = audioCtx.createBuffer(1, n, audioCtx.sampleRate);
+  brownBuf = audioCtx.createBuffer(1, n, audioCtx.sampleRate);
+  const w = whiteBuf.getChannelData(0), b = brownBuf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < n; i++) { const x = Math.random() * 2 - 1; w[i] = x; last = (last + 0.02 * x) / 1.02; b[i] = last * 3.5; }
+}
+function stepClick(t) { // "tac" della testina: colpo secco + piccolo tonfo del meccanismo
+  const src = audioCtx.createBufferSource(); src.buffer = whiteBuf;
+  const bp = audioCtx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 1.4;
+  const g = audioCtx.createGain(); g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.014);
+  src.connect(bp); bp.connect(g); g.connect(audioCtx.destination);
+  src.start(t, Math.random() * 1.5); src.stop(t + 0.02);
+  const o = audioCtx.createOscillator(), og = audioCtx.createGain(); o.frequency.value = 170;
+  og.gain.setValueAtTime(0.06, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.02);
+  o.connect(og); og.connect(audioCtx.destination); o.start(t); o.stop(t + 0.025);
+}
+m.fdc.onStep = (steps, rateMs) => {
+  if (!fsReady()) return;
+  noiseBuffers();
+  const now = audioCtx.currentTime;
+  let t = Math.max(now, stepCursor);
+  for (let k = 0; k < Math.min(steps, 80); k++) { stepClick(t); t += Math.max(rateMs, 6) / 1000; }
+  stepCursor = t;
+};
+m.fdc.onHeadLoad = () => { // "clunk" del solenoide che appoggia la testina, solo dopo una pausa
+  if (!fsReady()) return;
+  const now = audioCtx.currentTime, prev = lastHeadLoad; lastHeadLoad = now;
+  if (now - prev < 0.6) return;
+  noiseBuffers();
+  const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.setValueAtTime(110, now); o.frequency.exponentialRampToValueAtTime(60, now + 0.05);
+  g.gain.setValueAtTime(0.12, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+  o.connect(g); g.connect(audioCtx.destination); o.start(now); o.stop(now + 0.07);
+  const src = audioCtx.createBufferSource(); src.buffer = whiteBuf; const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900;
+  const ng = audioCtx.createGain(); ng.gain.setValueAtTime(0.08, now); ng.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+  src.connect(lp); lp.connect(ng); ng.connect(audioCtx.destination); src.start(now, Math.random()); src.stop(now + 0.04);
+};
+function updateMotorSound() { // ronzio del motore a 300 giri/min (battito a 5 Hz)
+  const on = fsReady() && !paused && m.fdc.motorOn;
+  if (on && !motorNodes) {
+    noiseBuffers();
+    const src = audioCtx.createBufferSource(); src.buffer = brownBuf; src.loop = true;
+    const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220;
+    const g = audioCtx.createGain(); const t = audioCtx.currentTime;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.09, t + 0.25); // il motore prende giri
+    const lfo = audioCtx.createOscillator(), lg = audioCtx.createGain(); lfo.frequency.value = 5; lg.gain.value = 0.02;
+    lfo.connect(lg); lg.connect(g.gain);
+    src.connect(lp); lp.connect(g); g.connect(audioCtx.destination); src.start(); lfo.start();
+    motorNodes = { src, lfo, g };
+  } else if (!on && motorNodes) {
+    const t = audioCtx ? audioCtx.currentTime : 0;
+    motorNodes.g.gain.cancelScheduledValues(t); motorNodes.g.gain.setTargetAtTime(0, t, 0.12);
+    motorNodes.src.stop(t + 0.6); motorNodes.lfo.stop(t + 0.6); motorNodes = null;
+  }
+}
+// Cicalino LX.530: onda quadra a ~986 Hz (NE555 astabile) accesa finché il monostabile (0,11 s) è attivo.
+// Aggiornato a ogni fotogramma; un beep che dura meno di un fotogramma viene comunque suonato per intero.
+let beepNodes = null, lastBeepCount = 0;
+function updateBeep() {
+  if (!ROMS[romIndex].lx529) return;
+  const cnt = m.vg.beepCount || 0, fresh = cnt !== lastBeepCount; lastBeepCount = cnt;
+  const on = !paused && (m.vg.beeping || fresh);
+  if (!audioCtx || audioCtx.state !== 'running') return;
+  const t = audioCtx.currentTime;
+  if (on && !beepNodes) {
+    try {
+      const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+      o.type = 'square'; o.frequency.value = 986; g.gain.value = 0.04;
+      o.connect(g); g.connect(audioCtx.destination); o.start(t);
+      beepNodes = { o, g, minEnd: t + 0.11 };
+    } catch (e) {}
+  } else if (!on && beepNodes) {
+    const end = Math.max(t, beepNodes.minEnd);
+    beepNodes.g.gain.setTargetAtTime(0, end, 0.004); beepNodes.o.stop(end + 0.03);
+    beepNodes = null;
+  } else if (on && beepNodes && fresh) beepNodes.minEnd = t + 0.11;
+}
+let romIndex = 0, paused = false, turbo = 1;
+
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+
+function loadRom(i) {
+  romIndex = i;
+  m.load(i, b64(ROM_DATA[ROM_KEYS[i]]), (ROMS[i].extra || []).map(([k, base]) => [b64(ROM_DATA[k]), base]));
+  if (typeof speedIdx !== 'undefined') m.hz = 1e6 * SPEEDS[speedIdx][0];
+  m.hexPressed.clear(); m.ctrl = false; ctrlLatched = false; kbClear(); m.fdc.reset();
+  document.querySelectorAll('.chip').forEach((c, j) => c.setAttribute('aria-pressed', j === i ? 'true' : 'false'));
+  document.getElementById('help').innerHTML = HELP[i] +
+    `<br><b>Tastiera ASCII:</b> come la LX.387 (encoder AY-5-2376): minuscole, maiuscole con Shift o Caps Lock (= SHIFT LOCK), <kbd>Ctrl</kbd>+lettera = codici di controllo, <kbd>Backspace</kbd>/<kbd>Canc</kbd> = cancella (DEL 7Fh; nel Basic 16K BS 08h), <kbd>Pausa</kbd> o <kbd>F9</kbd> = BREAK (NMI). Puoi anche incollare un listato con <kbd>Ctrl</kbd>+<kbd>V</kbd>.`+
+    `<br><kbd>F3</kbd> reset · <kbd>F12</kbd> pausa · il tasto nero sulla scheda è il RESET.`;
+  intensity.fill(0);
+  store('ne-rom', String(i));
+  updateCtrlLatch();
+  if (typeof refreshDrive === 'function') { refreshDrive(0); refreshDrive(1); }
+  if (typeof placeKeyboards === 'function' && typeof viewMode !== 'undefined') { kbChoice = i === 0 ? 'hex' : 'ascii'; placeKeyboards(); }
+}
+
+// ------------------------------------------------------------------ chip EPROM
+const chips = document.getElementById('chips');
+ROMS.forEach((r, i) => {
+  const b = document.createElement('button');
+  b.className = 'chip'; b.type = 'button';
+  b.innerHTML = `<img src="img/eprom${i + 1}.png" alt="">${r.name}`;
+  b.addEventListener('click', () => loadRom(i));
+  chips.appendChild(b);
+});
+
+// ------------------------------------------------------------------ CRT
+// Due schede video: LX.388 (32x16, celle 8x12) e LX.529 (80x24 / 40x24, celle 8x12 o 16x12).
+let W, H, SX, SY, OX, OY, img, intensity, lit, crtMode = '';
+const crt = document.getElementById('crt'), glow = document.getElementById('crtGlow');
+const ctx = crt.getContext('2d'), gctx = glow.getContext('2d');
+const rows = new Uint8Array(12);
+function setCrtMode(mode) {
+  if (mode === crtMode) return;
+  crtMode = mode;
+  if (mode === 'lx529') { W = 680; H = 312; SX = 1; SY = 2; OX = 20; OY = 12; }
+  else { W = 284; H = 212; SX = 2; SY = 2; OX = 14; OY = 10; }
+  crt.width = glow.width = W * SX; crt.height = glow.height = H * SY;
+  crt.style.imageRendering = mode === 'lx529' ? 'auto' : 'pixelated'; // 80 colonne: smussa il ridimensionamento
+  img = ctx.createImageData(W * SX, H * SY);
+  intensity = new Float32Array(W * H); lit = new Uint8Array(W * H);
+  document.querySelector('.brand').textContent = mode === 'lx529' ? 'Z80 · VIDEO 80×24 · LX.529' : 'Z80 · VIDEO 32×16 · LX.388';
+}
+setCrtMode('lx388');
+// palette fosfori P1
+const PAL = new Uint8ClampedArray(256 * 3);
+for (let i = 0; i < 256; i++) {
+  const t = i / 255;
+  PAL[i * 3] = 8 + 150 * Math.pow(t, 1.6);
+  PAL[i * 3 + 1] = 18 + 237 * Math.pow(t, 0.9);
+  PAL[i * 3 + 2] = 12 + 160 * Math.pow(t, 1.4);
+}
+
+function renderCRT() {
+  lit.fill(0);
+  if (crtMode === 'lx529') m.vg.render(lit, W, (performance.now() % 667) < 333, OX, OY); // lampeggio 1,5 Hz
+  else for (let idx = 0; idx < 512; idx++) {
+    const v = m.mem[0xec00 + idx];
+    const inv = cellRows(v, rows);
+    const cx = OX + (idx & 31) * 8, cy = OY + (idx >> 5) * 12;
+    for (let r = 0; r < 12; r++) {
+      let bits = rows[r]; if (inv) bits = ~bits & 0xff;
+      if (!bits) continue;
+      const base = (cy + r) * W + cx;
+      for (let b = 0; b < 8; b++) if (bits & (0x80 >> b)) lit[base + b] = 1;
+    }
+  }
+  const d = img.data, rowW = W * SX;
+  for (let p = 0; p < W * H; p++) {
+    let it = intensity[p] * 0.5;            // persistenza del fosforo
+    if (lit[p]) it = lit[p] === 2 || crtMode !== 'lx529' ? 1 : 0.78; // doppia luminosità sulla LX.529
+    intensity[p] = it;
+    const k = (it * 255) | 0, pr = PAL[k * 3], pg = PAL[k * 3 + 1], pb = PAL[k * 3 + 2];
+    const x = p % W, y = (p / W) | 0;
+    for (let yy = 0; yy < SY; yy++) {
+      let o = ((y * SY + yy) * rowW + x * SX) * 4;
+      for (let xx = 0; xx < SX; xx++) { d[o] = pr; d[o + 1] = pg; d[o + 2] = pb; d[o + 3] = 255; o += 4; }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  gctx.clearRect(0, 0, glow.width, glow.height);
+  gctx.drawImage(crt, 0, 0);
+}
+
+// ------------------------------------------------------------------ scheda: display + tasti
+const board = document.getElementById('board');
+const IMGW = 900, IMGH = 1203;
+const pct = (x, w) => (x / w * 100) + '%';
+function place(el, x, y, w, h) { el.style.left = pct(x, IMGW); el.style.top = pct(y, IMGH); el.style.width = pct(w, IMGW); el.style.height = pct(h, IMGH); }
+
+// Segmenti ricalcati sulla foto della scheda (cifra 0, ritaglio ingrandito ×4): forma e inclinazione
+// coincidono con i display TIL 321 fotografati. viewBox = finestrella della cifra.
+const SEG_VIEWBOX = '50 55 310 400';
+const SEG_PATHS = [ // a b c d e f g
+  'M168,100 L300,100 L294,132 L162,132 Z',
+  'M300,108 L330,108 L305,245 L276,245 Z',
+  'M270,265 L300,265 L273,405 L245,405 Z',
+  'M108,380 L242,380 L238,412 L103,412 Z',
+  'M105,265 L133,265 L110,405 L80,405 Z',
+  'M132,108 L160,108 L140,245 L112,245 Z',
+  'M138,243 L272,243 L268,272 L133,272 Z',
+];
+function digitSVG() {
+  let sv = `<svg viewBox="${SEG_VIEWBOX}" preserveAspectRatio="none" aria-hidden="true">`;
+  SEG_PATHS.forEach((pp) => { sv += `<path class="seg" d="${pp}"/>`; });
+  return sv + '<circle class="seg" cx="312" cy="397" r="15"/></svg>';
+}
+// posizione di ogni cifra sulla foto (la foto è leggermente ruotata: le cifre salgono verso destra)
+const DIGIT_OFFS = [[0, 0], [94, -2], [183, -4], [278, -6], [371, -4], [464, -5], [558, -5], [651, -7]];
+const digitEls = [];
+for (let i = 0; i < 8; i++) {
+  const el = document.createElement('div');
+  el.className = 'digit';
+  place(el, 72.5 + DIGIT_OFFS[i][0], 583.75 + DIGIT_OFFS[i][1], 77.5, 100);
+  el.innerHTML = digitSVG();
+  board.appendChild(el);
+  digitEls.push(Array.from(el.querySelectorAll('.seg')));
+}
+const lastDisp = new Int16Array(8).fill(-1);
+function renderDisp() {
+  for (let i = 0; i < 8; i++) {
+    const v = m.disp7[7 - i];
+    if (v === lastDisp[i]) continue;
+    lastDisp[i] = v;
+    for (let j = 0; j < 8; j++) {
+      digitEls[i][j].classList.toggle('on', (v & (1 << j)) === 0);
+      if (digitEls2[i]) digitEls2[i][j].classList.toggle('on', (v & (1 << j)) === 0);
+    }
+  }
+}
+const digitEls2 = [];
+
+const KEYMAP = [[7, 8, 9, 10], [4, 5, 6, 11], [1, 2, 3, 12], [0, 15, 14, 13]];
+const KX = [391, 484, 576, 669], KY = [776, 863, 953, 1043];
+const keyEls = {};
+let ctrlLatched = false;
+const MIN_HOLD = 200; // ms: il monitor 1K fa il debounce leggendo la scansione
+
+// I rilasci sono ritardati in tempo EMULATO, così il debounce del monitor vede sempre il tasto
+const pendingRel = []; // {cyc, fn}
+function afterEmu(ms, fn) { pendingRel.push({ cyc: m.cycles + m.hz * ms / 1000, fn }); }
+function flushPending() {
+  for (let i = pendingRel.length - 1; i >= 0; i--) if (m.cycles >= pendingRel[i].cyc) { const p = pendingRel.splice(i, 1)[0]; p.fn(); }
+}
+function pressHex(code, withCtrl) {
+  m.hexPressed.add(code);
+  if (withCtrl) m.ctrl = true;
+  keyEls[code] && keyEls[code].classList.add('down');
+}
+function releaseHex(code) {
+  m.hexPressed.delete(code);
+  keyEls[code] && keyEls[code].classList.remove('down');
+  if (!ctrlKeyboard && m.hexPressed.size === 0) { m.ctrl = false; if (ctrlLatched) { ctrlLatched = false; updateCtrlLatch(); } }
+}
+for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) {
+  const code = KEYMAP[r][c];
+  const b = document.createElement('button');
+  b.className = 'hk'; b.type = 'button'; b.setAttribute('aria-label', 'Tasto ' + code.toString(16).toUpperCase());
+  place(b, KX[c], KY[r], 74, 74);
+  let held = false;
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); held = true; pressHex(code, e.button === 2 || ctrlLatched); });
+  const up = () => { if (!held) return; held = false; afterEmu(MIN_HOLD, () => releaseHex(code)); };
+  b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  board.appendChild(b); keyEls[code] = b;
+}
+// tasto nero = RESET, tasto rosso = CTRL (come in emul.c)
+const bRes = document.createElement('button');
+bRes.className = 'hk'; bRes.type = 'button'; bRes.setAttribute('aria-label', 'Reset');
+place(bRes, 134, 776, 76, 74);
+bRes.addEventListener('pointerdown', () => { bRes.classList.add('down'); doReset(); });
+bRes.addEventListener('pointerup', () => setTimeout(() => bRes.classList.remove('down'), 120));
+board.appendChild(bRes);
+const bCtl = document.createElement('button');
+bCtl.className = 'hk ctrl'; bCtl.type = 'button'; bCtl.setAttribute('aria-label', 'Ctrl');
+place(bCtl, 134, 1050, 76, 74);
+bCtl.addEventListener('click', () => { ctrlLatched = !ctrlLatched; updateCtrlLatch(); });
+board.appendChild(bCtl);
+function updateCtrlLatch() { bCtl.classList.toggle('latched', ctrlLatched); }
+
+function doReset() { m.reset(); intensity.fill(0); }
+
+// ------------------------------------------------------------------ tastiera ASCII LX.387
+// Encoder KR-2376 / AY-5-2376: codice su D0-D6, STROBE (bit 7) alto finché il tasto è premuto.
+// I tasti passano da una coda: ognuno resta premuto finché il programma non l'ha letto (e almeno
+// HOLD_MS), poi c'è un rilascio finché il programma non vede lo strobe basso. Così non si perde
+// nessun carattere, anche scrivendo veloce o incollando un listato.
+let ctrlKeyboard = false;
+const HEXKEYS = '0123456789abcdef';
+const ARROWS = { ArrowUp: 'w', ArrowDown: 'x', ArrowLeft: 'a', ArrowRight: 'd' };
+const HOLD_MS = 50, GAP_MS = 30, STALL_MS = 3000;
+const KB = { queue: [], cur: null, phase: 'idle', t0: 0 };
+const msC = (ms) => m.hz * ms / 1000;
+
+function kbEnqueue(code, id) { KB.queue.push({ code, id: id || null, held: !!id }); kbTick(); }
+function kbRelease(id) { if (KB.cur && KB.cur.id === id) KB.cur.held = false; KB.queue.forEach((k) => { if (k.id === id) k.held = false; }); }
+function kbClear() { KB.queue.length = 0; KB.cur = null; KB.phase = 'idle'; m.keyScan = 0x80; vkLight(null); }
+function kbTick() {
+  const now = m.cycles;
+  if (KB.phase === 'press') {
+    const seen = m.asciiPolled > KB.t0;                       // il programma ha letto il tasto
+    const stalled = now - KB.t0 > msC(STALL_MS);
+    if ((now - KB.t0 >= msC(HOLD_MS) && seen && (!KB.cur.held || KB.queue.length)) || stalled) {
+      KB.phase = 'gap'; KB.t0 = now; m.keyScan = 0x80; KB.lastCode = KB.cur.code; KB.cur = null; vkLight(null);
+    }
+  }
+  if (KB.phase === 'gap') {
+    const seen = m.asciiPolled > KB.t0;
+    // dopo un Invio il programma stampa la risposta (e intanto può leggere la tastiera): pausa più lunga
+    const gap = KB.lastCode === 13 ? 400 : GAP_MS;
+    if ((now - KB.t0 >= msC(gap) && seen) || now - KB.t0 > msC(STALL_MS)) KB.phase = 'idle';
+  }
+  if (KB.phase === 'idle' && KB.queue.length) {
+    KB.cur = KB.queue.shift(); KB.phase = 'press'; KB.t0 = now; m.keyScan = KB.cur.code & 0x7f; vkLight(KB.cur.code);
+  }
+}
+
+// AltGr: su Windows arriva come Ctrl+Alt; serve per @ # [ ] { } sulla tastiera italiana
+function isAltGr(e) { return (e.getModifierState && e.getModifierState('AltGraph')) || (e.ctrlKey && e.altKey); }
+function asciiFor(e) {
+  if (e.key === 'Enter') return 13;
+  // Cancella: il BASIC 5.5K e il Loader usano DEL (7Fh, il tasto DEL della LX.387),
+  // il Basic 16K invece cancella con BS (08h, CTRL+H) e con 7Fh stamperebbe un simbolo.
+  if (e.key === 'Backspace' || e.key === 'Delete') return romIndex >= 3 ? 0x08 : 0x7f;
+  if (e.key === 'Escape') return 27;
+  if (e.key === 'Tab') return 9;
+  if (romIndex === 1 && ARROWS[e.key]) return ARROWS[e.key].charCodeAt(0);
+  if (e.key.length !== 1) return -1;
+  const c = e.key.charCodeAt(0);
+  if (c >= 128) return -1;
+  if (isAltGr(e)) return c; // AltGr (tastiera italiana: @ # [ ] { }) = carattere normale
+  if (e.ctrlKey) { // CTRL + tasto: codici di controllo come l'AY-5-2376
+    const u = e.key.toUpperCase().charCodeAt(0);
+    return (u >= 0x40 && u <= 0x5f) ? (u & 0x1f) : -1;
+  }
+  return c; // maiuscole/minuscole come sulla LX.387: Shift e Caps Lock (= SHIFT LOCK)
+}
+// La tastiera del PC va alla tastiera ASCII se la ROM la usa, o se il programma in esecuzione
+// (es. il BASIC caricato da nastro sul monitor 1K) sta leggendo la porta EA; altrimenti alla esadecimale.
+function asciiMode() { return romIndex !== 0 || (m.cycles - m.asciiPolled) < m.hz * 0.5; }
+const hexKbHeld = new Set();
+
+function doBreak() { m.nmi(); const b = document.querySelectorAll('.vk.brk'); b.forEach((x) => x.classList.add('down')); setTimeout(() => b.forEach((x) => x.classList.remove('down')), 150); }
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'F3') { e.preventDefault(); doReset(); return; }
+  if (e.key === 'F12') { e.preventDefault(); togglePause(); return; }
+  if (e.key === 'Pause' || e.key === 'F9') { e.preventDefault(); doBreak(); return; }
+  if (e.target.closest && e.target.closest('input, textarea')) return;
+  vkCaps(e);
+  const hexMode = !asciiMode();
+  if (e.key === 'Control') { ctrlKeyboard = true; if (hexMode) m.ctrl = true; return; }
+  if (e.metaKey || (e.altKey && !isAltGr(e))) return;
+  if (hexMode) {
+    const k = e.key.toLowerCase();
+    if (HEXKEYS.includes(k) && k.length === 1) { e.preventDefault(); if (!e.repeat) { hexKbHeld.add(k); pressHexKb(parseInt(k, 16)); } }
+    return;
+  }
+  if (e.ctrlKey && e.key.toLowerCase() === 'v') return; // lascia arrivare l'evento "paste"
+  const code = asciiFor(e);
+  if (code < 0) return;
+  e.preventDefault();
+  if (e.repeat) return;
+  kbEnqueue(code, e.code || e.key);
+});
+window.addEventListener('keyup', (e) => {
+  vkCaps(e);
+  if (e.key === 'Control') { ctrlKeyboard = false; if (!ctrlLatched) m.ctrl = false; return; }
+  const k = e.key.toLowerCase();
+  if (hexKbHeld.has(k)) { hexKbHeld.delete(k); releaseHexKb(parseInt(k, 16)); }
+  kbRelease(e.code || e.key);
+});
+// Incolla: digita il testo sulla tastiera ASCII (comodo per inserire listati BASIC)
+window.addEventListener('paste', (e) => {
+  if (!asciiMode() || (e.target.closest && e.target.closest('input, textarea'))) return;
+  const text = (e.clipboardData || window.clipboardData).getData('text');
+  if (!text) return;
+  e.preventDefault();
+  for (const ch of text.replace(/\r\n?/g, '\n')) {
+    const c = ch === '\n' ? 13 : ch.charCodeAt(0);
+    if (c < 128) kbEnqueue(c, null);
+  }
+});
+window.addEventListener('blur', () => { KB.queue.length = 0; if (KB.cur) KB.cur.held = false; m.hexPressed.clear(); ctrlKeyboard = false; m.ctrl = ctrlLatched; document.querySelectorAll('.hk.down').forEach((x) => x.classList.remove('down')); });
+
+// ---- tastiera LX.387 disegnata (fig. 1 della rivista n. 72)
+// [minuscolo/normale, con SHIFT, etichetta opzionale]
+const VK_ROWS = [
+  [['[', '{'], ['1', '!'], ['2', '"'], ['3', '#'], ['4', '$'], ['5', '%'], ['6', '&'], ['7', "'"], ['8', '('], ['9', ')'], ['0', '0', 'Ø'], [':', '*'], ['-', '='], [']', '}'], ['|', '|']],
+  [{ t: 'ESC', c: 27, w: 1.3 }, ['^', '~', '↑'], ['q'], ['w'], ['e'], ['r'], ['t'], ['y'], ['u'], ['i'], ['o'], ['p'], ['@', '`'], { t: 'LF', c: 10 }, { t: 'RETURN', c: 13, w: 1.7 }],
+  [{ t: 'BREAK', brk: true, w: 1.3 }, { t: 'CTRL', mod: 'ctrl' }, ['a'], ['s'], ['d'], ['f'], ['g'], ['h'], ['j'], ['k'], ['l'], [';', '+'], ['\\', '|'], { t: 'DEL', c: 0x7f }, { t: 'BREAK', brk: true, w: 1.3 }],
+  [{ t: 'SHIFT LOCK', mod: 'lock', w: 1.3 }, { t: 'SHIFT', mod: 'shift', w: 1.3 }, ['z'], ['x'], ['c'], ['v'], ['b'], ['n'], ['m'], [',', '<'], ['.', '>'], ['/', '?'], { t: 'SHIFT', mod: 'shift', w: 1.6 }],
+  [{ t: '', c: 32, w: 8, space: true }],
+];
+const vkState = { shift: false, lock: false, ctrl: false };
+const vkEls = [];
+function vkCode(k) {
+  if (!Array.isArray(k)) return k.c;
+  const shifted = vkState.shift || vkState.lock;
+  let ch = k[0];
+  if (/[a-z]/.test(ch)) ch = shifted ? ch.toUpperCase() : ch;
+  else if (shifted && k[1]) ch = k[1];
+  let c = ch.charCodeAt(0);
+  if (vkState.ctrl) { const u = ch.toUpperCase().charCodeAt(0); if (u >= 0x40 && u <= 0x5f) c = u & 0x1f; }
+  return c;
+}
+function vkMods() {
+  document.querySelectorAll('.vk[data-mod]').forEach((el) => el.classList.toggle('on', !!vkState[el.dataset.mod]));
+}
+function vkCaps(e) { if (e.getModifierState) { const l = e.getModifierState('CapsLock'); if (l !== vkState.lock) { vkState.lock = l; vkMods(); } } }
+function vkLight(code) { vkEls.forEach((v) => v.el.classList.toggle('lit', code !== null && v.codes.includes(code))); }
+(function buildVK() {
+  const host = document.getElementById('vkb');
+  VK_ROWS.forEach((row) => {
+    const r = document.createElement('div'); r.className = 'vrow';
+    row.forEach((k) => {
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'vk';
+      const w = (!Array.isArray(k) && k.w) || 1; b.style.flex = `${w} 1 0`;
+      if (Array.isArray(k)) {
+        const lo = k[2] || k[0].toUpperCase(), hi = k[1] && k[1] !== k[0] ? k[1] : '';
+        b.innerHTML = hi ? `<span class="hi">${hi}</span><span>${lo}</span>` : `<span class="big">${lo}</span>`;
+        b.setAttribute('aria-label', 'Tasto ' + lo);
+        const codes = [k[0], k[1] || k[0], k[0].toUpperCase()].map((c) => c.charCodeAt(0));
+        vkEls.push({ el: b, codes });
+      } else {
+        b.innerHTML = `<span class="sm">${k.t}</span>`; b.setAttribute('aria-label', k.t || 'Spazio');
+        if (k.space) b.classList.add('space');
+        if (k.mod) b.dataset.mod = k.mod;
+        if (k.brk) b.classList.add('brk');
+        if (k.c !== undefined) vkEls.push({ el: b, codes: [k.c] });
+      }
+      let held = null;
+      b.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (!Array.isArray(k) && k.mod) { vkState[k.mod] = !vkState[k.mod]; vkMods(); return; }
+        if (!Array.isArray(k) && k.brk) { doBreak(); return; }
+        held = 'vk' + Math.random();
+        kbEnqueue(vkCode(k), held);
+        if (vkState.shift || vkState.ctrl) { vkState.shift = false; vkState.ctrl = false; vkMods(); }
+      });
+      const up = () => { if (held) { kbRelease(held); held = null; } };
+      b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up);
+      r.appendChild(b);
+    });
+    host.appendChild(r);
+  });
+})();
+function pressHexKb(code) { pressHex(code, ctrlLatched); }
+function releaseHexKb(code) { afterEmu(MIN_HOLD, () => releaseHex(code)); }
+
+// ------------------------------------------------------------------ comandi
+const bPause = document.getElementById('bPause'), bTurbo = document.getElementById('bTurbo'), statusEl = document.getElementById('status');
+function togglePause() { paused = !paused; try { if (audioCtx) (paused ? audioCtx.suspend() : audioCtx.resume()); } catch (e) {} bPause.firstChild.textContent = paused ? 'Riprendi ' : 'Pausa '; }
+bPause.addEventListener('click', togglePause);
+document.getElementById('bReset').addEventListener('click', doReset);
+// moltiplicatore sul clock base di 1 MHz
+const SPEEDS = [[1, 'Clock 1 MHz (scheda originale)'], [3.859, 'Clock 3,86 MHz (con la modifica)'], [0.5, 'Clock 0,5 MHz (lento)']];
+let speedIdx = 0;
+function setSpeed(i) { speedIdx = i; m.hz = 1e6 * SPEEDS[i][0]; bTurbo.textContent = SPEEDS[i][1]; store('ne-speed', String(i)); }
+bTurbo.addEventListener('click', () => setSpeed((speedIdx + 1) % SPEEDS.length));
+{ const s = parseInt(recall('ne-speed'), 10); setSpeed(s >= 0 && s < SPEEDS.length ? s : 0); }
+
+// ------------------------------------------------------------------ registratore
+const deck = document.getElementById('deck'), cass = document.getElementById('cassette');
+const tlabel = document.getElementById('tlabel'), tinfo = document.getElementById('tinfo'), tmsg = document.getElementById('tmsg');
+const tprog = document.getElementById('tprog'), tled = document.getElementById('tled');
+const trew = document.getElementById('trew'), tej = document.getElementById('tej');
+const h4 = (v) => v.toString(16).toUpperCase().padStart(4, '0') + 'h';
+let tapeDesc = '';
+
+function refreshTape() {
+  const t = m.tape;
+  cass.classList.toggle('loaded', !!t);
+  trew.disabled = tej.disabled = !t;
+  tprog.style.width = t ? (t.pos / t.data.length * 100) + '%' : '0';
+  if (!t) { tlabel.textContent = 'Nessuna cassetta'; return; }
+  const left = t.data.length - t.pos;
+  tinfo.innerHTML = tapeDesc + (left > 0
+    ? `<br>Il nastro è pronto: lo legge il programma che lo chiede (monitor 1K: <b>CTRL+6</b>, poi <b>A</b>; BASIC: <b>CARICA</b>). Ancora ${left} byte.`
+    : `<br>Nastro letto fino alla fine. <b>Riavvolgi</b> per rileggerlo.`);
+}
+// ---- suono del nastro (modalità "tempi veri"): parte quando il programma comincia a leggere
+let tapeTimes = null, tapeAudio = null, tapeBuf = null, tapeSrc = null;
+function stopTapeAudio() { if (tapeSrc) { try { tapeSrc.stop(); } catch (e) {} tapeSrc = null; } }
+m.onTapePlay = (start) => {
+  stopTapeAudio();
+  if (!tapeAudio || !audioCtx || audioCtx.state !== 'running') return;
+  try {
+    if (!tapeBuf) {
+      tapeBuf = audioCtx.createBuffer(1, tapeAudio.samples.length, tapeAudio.rate);
+      tapeBuf.getChannelData(0).set(tapeAudio.samples);
+    }
+    const src = audioCtx.createBufferSource(); src.buffer = tapeBuf;
+    const lp = audioCtx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3500; // altoparlantino del registratore
+    const g = audioCtx.createGain(); g.gain.value = 0.12;
+    src.connect(lp); lp.connect(g); g.connect(audioCtx.destination);
+    src.start(0, Math.min(start, tapeBuf.duration - 0.01)); tapeSrc = src;
+    src.onended = () => { if (tapeSrc === src) tapeSrc = null; };
+  } catch (e) {}
+};
+m.onTapeStop = stopTapeAudio;
+// Nastro reale (tempi e suono del nastro) o veloce (istantaneo), indipendente dal floppy
+let tapeRealMode = recall('ne-tape') !== 'fast';
+const tspeedBtn = document.getElementById('tspeed');
+function refreshTapeSpeed() {
+  m.tapeReal = tapeRealMode;
+  tspeedBtn.textContent = tapeRealMode ? 'Nastro: reale' : 'Nastro: veloce';
+  if (!tapeRealMode) stopTapeAudio();
+}
+tspeedBtn.addEventListener('click', () => {
+  tapeRealMode = !tapeRealMode; store('ne-tape', tapeRealMode ? 'real' : 'fast');
+  refreshTapeSpeed();
+  // passando a reale con il motore già acceso, il suono riparte dal punto in cui è il nastro
+  if (tapeRealMode && m.tape && m.tape.rolling && m.onTapePlay) { m.tapeAdvance(); m.onTapePlay(m.tape.time); }
+});
+refreshTapeSpeed();
+
+async function insertFile(file) {
+  tmsg.textContent = 'Lettura del nastro…';
+  const buf = await file.arrayBuffer();
+  let bytes, desc;
+  if (/\.wav$/i.test(file.name) || new Uint8Array(buf, 0, 4).join() === '82,73,70,70') {
+    let w = parseWav(buf);
+    if (!w) { // formato non PCM: lascia decodificare al browser
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const ab = await ac.decodeAudioData(buf.slice(0));
+      w = { rate: ab.sampleRate, samples: ab.getChannelData(0) }; ac.close();
+    }
+    const r = decodeTape(w.rate, w.samples);
+    if (!r) { tmsg.textContent = 'Non ho trovato dati Kansas City in questo file.'; return; }
+    bytes = r.bytes; tapeTimes = r.times; tapeAudio = { samples: w.samples, rate: w.rate };
+    desc = `<b>${r.baud} bps</b> · ${bytes.length} byte` + (r.errors ? ` · <span style="color:#ff8a6a">${r.errors} errori di parità/stop</span>` : ' · nessun errore');
+  } else {
+    bytes = new Uint8Array(buf);
+    const syn = synthTape(bytes); tapeTimes = syn.times; tapeAudio = { samples: syn.samples, rate: syn.rate };
+    desc = `<b>file binario</b> · ${bytes.length} byte (suono sintetico a 300 bps)`;
+  }
+  if (bytes.length >= 2) desc += ` · primi 2 byte (indirizzo per il monitor): ${h4((bytes[0] << 8) | bytes[1])}`;
+  tapeDesc = desc;
+  stopTapeAudio(); tapeBuf = null;
+  m.insertTape(bytes, tapeTimes);
+  tlabel.textContent = file.name.replace(/\.[^.]+$/, '');
+  tmsg.textContent = 'Cassetta inserita.';
+  refreshTape();
+}
+document.getElementById('tfile').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) insertFile(f).catch((err) => { tmsg.textContent = 'Errore: ' + err.message; }); e.target.value = ''; });
+trew.addEventListener('click', () => { m.rewindTape(); tmsg.textContent = 'Nastro riavvolto.'; refreshTape(); });
+tej.addEventListener('click', () => { m.ejectTape(); tapeDesc = ''; tinfo.innerHTML = 'Trascina qui un file <b>.wav</b> (300/600/1200 bps) o <b>.bin</b>, oppure scegline uno.'; tmsg.textContent = ''; refreshTape(); });
+['dragenter', 'dragover'].forEach((ev) => deck.addEventListener(ev, (e) => { e.preventDefault(); deck.classList.add('drag'); }));
+['dragleave', 'drop'].forEach((ev) => deck.addEventListener(ev, (e) => { e.preventDefault(); deck.classList.remove('drag'); }));
+deck.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) insertFile(f).catch((err) => { tmsg.textContent = 'Errore: ' + err.message; }); });
+
+// ------------------------------------------------------------------ floppy LX.390
+const drivesEl = document.getElementById('drives');
+const fsndBtn = document.getElementById('fsnd');
+// con i rumori il drive va alla velocità vera (passi, rotazione, 64 µs a byte); senza, accesso istantaneo
+function refreshFsnd() {
+  m.fdc.realTime = floppySounds;
+  fsndBtn.textContent = floppySounds ? 'Rumori e tempi veri: sì' : 'Rumori: no (accesso veloce)';
+}
+fsndBtn.addEventListener('click', () => { floppySounds = !floppySounds; store('ne-fsnd', floppySounds ? '1' : '0'); refreshFsnd(); });
+refreshFsnd();
+const driveUI = [];
+for (let n = 0; n < 2; n++) {
+  const el = document.createElement('div'); el.className = 'drive';
+  el.innerHTML = `<div class="dhead"><span class="dname">DRIVE ${n}</span><span class="tled"></span></div>
+    <div class="slot"><span class="dlabel">vuoto</span></div>
+    <div class="dinfo"></div>
+    <div class="tbtns">
+      <label class="btn">Inserisci…<input type="file" accept=".dmk,.imd,.DMK,.IMD" hidden></label>
+      <button class="btn" type="button" data-a="wp" disabled>Protetto: no</button>
+      <button class="btn" type="button" data-a="save" disabled>Salva</button>
+      <button class="btn" type="button" data-a="ej" disabled>Espelli</button>
+    </div>`;
+  drivesEl.appendChild(el);
+  const ui = { el, led: el.querySelector('.tled'), label: el.querySelector('.dlabel'), info: el.querySelector('.dinfo'),
+    wp: el.querySelector('[data-a=wp]'), save: el.querySelector('[data-a=save]'), ej: el.querySelector('[data-a=ej]') };
+  driveUI.push(ui);
+  const load = ui.load = async (file) => {
+    try {
+      const disk = parseDisk(await file.arrayBuffer(), file.name);
+      if (!disk) { ui.info.textContent = 'Formato non riconosciuto (servono .dmk o .imd).'; return; }
+      m.fdc.insert(n, disk); refreshDrive(n);
+    } catch (err) { ui.info.textContent = 'Errore: ' + err.message; }
+  };
+  el.querySelector('input').addEventListener('change', (e) => { const f = e.target.files[0]; if (f) load(f); e.target.value = ''; });
+  ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach((ev) => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.remove('drag'); }));
+  el.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) load(f); });
+  ui.ej.addEventListener('click', () => { m.fdc.eject(n); refreshDrive(n); });
+  ui.wp.addEventListener('click', () => { const d = m.fdc.drives[n]; if (d) { d.writeProtect = !d.writeProtect; refreshDrive(n); } });
+  ui.save.addEventListener('click', () => {
+    const d = m.fdc.drives[n]; if (!d) return;
+    const blob = new Blob([exportDMK(d)], { type: 'application/octet-stream' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+    a.download = d.name.replace(/\.[^.]+$/, '') + '.dmk'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    d.dirty = false; refreshDrive(n);
+  });
+}
+// SONE numera i settori da 1 a 10, NE-DOS da 0 a 9 (entrambi 256 byte)
+function isSone(d, sz) { return sz === 256 && !d.tracks[0].some((s) => s.sector === 0); }
+function bootWrong(n, sz, sone) {
+  if (n !== 0) return false;
+  if (sz === 128) return romIndex !== 4;
+  if (sone) return romIndex !== 7;
+  if (sz === 256) return romIndex !== 5 && romIndex !== 6;
+  return false;
+}
+function refreshDrive(n) {
+  const ui = driveUI[n], d = m.fdc.drives[n];
+  ui.el.classList.toggle('loaded', !!d);
+  ui.ej.disabled = ui.wp.disabled = ui.save.disabled = !d;
+  if (!d) { ui.label.textContent = 'vuoto'; ui.info.textContent = ''; return; }
+  ui.label.textContent = d.name.replace(/\.[^.]+$/, '');
+  const nt = d.tracks.length, spt = (d.tracks[0] || []).length, sz = spt ? d.tracks[0][0].data.length : 0;
+  const sone = isSone(d, sz);
+  // quale EPROM fa il boot di questo formato
+  const boot = sz === 128 ? 'si avvia con la EPROM 390 (comando B): es. CP/M, BASIC 5.5K'
+    : sone ? 'disco SONE (settori 1–10): si avvia con la EPROM 683'
+    : sz === 256 ? 'si avvia con la EPROM 1390 (NE-DOS) o 2390 (NE-DOS G)' : '';
+  const wrong = bootWrong(n, sz, sone);
+  ui.info.innerHTML = `${nt} tracce · ${spt} settori da ${sz} byte` + (d.dirty ? ' · modificato' : '') +
+    (boot ? `<br>${wrong ? '<span style="color:#ffd34d">⚠ ' : ''}Disco di avvio: ${boot}${wrong ? '</span>' : ''}` : '');
+  ui.wp.textContent = 'Protetto: ' + (d.writeProtect ? 'sì' : 'no');
+}
+let lastDirty = [false, false];
+
+// ------------------------------------------------------------------ mobile consolle
+// Vista "Mobile": monitor, due floppy verticali affiancati e tastiera nel piano inclinato,
+// come il mobile consolle Nuova Elettronica. Vista "Schede": le schede sparse come prima.
+const consoleEl = document.getElementById('console'), caseEl = document.querySelector('.case'), standEl = document.querySelector('.stand');
+const screenEl = document.getElementById('screen'), bezelEl = document.querySelector('.bezel');
+const cMonitor = document.getElementById('cMonitor'), cKbd = document.getElementById('cKbd'), cDrives = document.getElementById('cDrives');
+const kbdWrapEl = document.getElementById('kbdWrap');
+const kbdHome = document.createComment('tastiera'); kbdWrapEl.parentNode.insertBefore(kbdHome, kbdWrapEl);
+const boardEl = document.getElementById('board'), boardCap = document.querySelector('.board-cap');
+const tapeDeck = document.getElementById('deck'), fdeckEl = document.getElementById('fdeck'), cTape = document.getElementById('cTape'), cFinfo = document.getElementById('cFinfo');
+
+// tastierino esadecimale compatto: display a 7 segmenti + tasti, collegati alla stessa macchina
+const hexpad = document.createElement('div'); hexpad.className = 'hexpad';
+const hpDisp = document.createElement('div'); hpDisp.className = 'hp-disp';
+for (let i = 0; i < 8; i++) {
+  const el = document.createElement('div'); el.className = 'digit';
+  el.innerHTML = digitSVG();
+  hpDisp.appendChild(el); digitEls2.push(Array.from(el.querySelectorAll('.seg')));
+}
+const hpKeys = document.createElement('div'); hpKeys.className = 'hp-keys';
+const hpCodeEls = {};
+[[7, 8, 9, 10, 'RES'], [4, 5, 6, 11, null], [1, 2, 3, 12, null], [0, 15, 14, 13, 'CTRL']].forEach((row) => row.forEach((k) => {
+  if (k === null) { hpKeys.appendChild(document.createElement('span')); return; }
+  const b = document.createElement('button'); b.type = 'button';
+  if (k === 'RES') {
+    b.className = 'hp-res'; b.textContent = 'RESET'; b.setAttribute('aria-label', 'Reset');
+    b.addEventListener('pointerdown', () => { b.classList.add('down'); doReset(); });
+    b.addEventListener('pointerup', () => setTimeout(() => b.classList.remove('down'), 120));
+  } else if (k === 'CTRL') {
+    b.className = 'hp-ctl'; b.textContent = 'CTRL'; b.setAttribute('aria-label', 'Ctrl');
+    b.addEventListener('click', () => { ctrlLatched = !ctrlLatched; updateCtrlLatch(); });
+  } else {
+    b.textContent = k.toString(16).toUpperCase(); b.setAttribute('aria-label', 'Tasto ' + b.textContent);
+    let held = false;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); held = true; pressHex(k, e.button === 2 || ctrlLatched); b.classList.add('down'); });
+    const up = () => { if (!held) return; held = false; afterEmu(MIN_HOLD, () => { releaseHex(k); b.classList.remove('down'); }); };
+    b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+    hpCodeEls[k] = b;
+  }
+  hpKeys.appendChild(b);
+}));
+hexpad.append(hpDisp, hpKeys);
+const _ucl = updateCtrlLatch;
+updateCtrlLatch = function () { _ucl(); const c = hpKeys.querySelector('.hp-ctl'); if (c) c.classList.toggle('latched', ctrlLatched); };
+
+// due floppy verticali affiancati (drive 0 e 1): fessura, leva, LED e targhetta con formato e comandi
+const vdrives = [0, 1].map((n) => {
+  const el = document.createElement('div'); el.className = 'vdrive'; el.title = `Drive ${n}: clic per inserire un disco (.dmk / .imd), oppure trascinalo qui`;
+  el.innerHTML = `<div class="slot"></div><div class="lever"></div><span class="vled"></span>
+    <div class="vinfo"><div class="vname">DRIVE ${n}</div><div class="vfmt">vuoto</div><div class="vboot"></div><div class="vdirty"></div>
+      <div class="vbtns">
+        <button type="button" data-a="wp" title="Protezione da scrittura" aria-label="Protezione da scrittura drive ${n}">🔒</button>
+        <button type="button" data-a="save" title="Salva il disco (DMK)" aria-label="Salva drive ${n}">💾</button>
+        <button type="button" data-a="ej" title="Espelli" aria-label="Espelli drive ${n}">⏏</button>
+      </div></div>`;
+  el.addEventListener('click', (e) => { if (e.target.closest('.vbtns')) return; driveUI[n].el.querySelector('input').click(); });
+  el.querySelector('[data-a=wp]').addEventListener('click', () => driveUI[n].wp.click());
+  el.querySelector('[data-a=save]').addEventListener('click', () => driveUI[n].save.click());
+  el.querySelector('[data-a=ej]').addEventListener('click', () => { m.fdc.eject(n); refreshDrive(n); });
+  ['dragenter', 'dragover'].forEach((ev) => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.add('drag'); }));
+  ['dragleave', 'drop'].forEach((ev) => el.addEventListener(ev, (e) => { e.preventDefault(); el.classList.remove('drag'); }));
+  el.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) driveUI[n].load(f); });
+  cDrives.appendChild(el);
+  const q = (c) => el.querySelector(c);
+  return { el, led: q('.vled'), name: q('.vname'), fmt: q('.vfmt'), boot: q('.vboot'), dirty: q('.vdirty'), wp: q('[data-a=wp]'), save: q('[data-a=save]'), ej: q('[data-a=ej]') };
+});
+const _rd = refreshDrive;
+refreshDrive = function (n) {
+  _rd(n);
+  const d = m.fdc.drives[n], v = vdrives[n]; if (!v) return;
+  v.el.classList.toggle('loaded', !!d);
+  v.wp.disabled = v.save.disabled = v.ej.disabled = !d;
+  if (!d) { v.name.textContent = `DRIVE ${n}`; v.fmt.textContent = 'vuoto'; v.boot.textContent = ''; v.dirty.textContent = ''; v.wp.classList.remove('on'); return; }
+  v.name.textContent = d.name.replace(/\.[^.]+$/, ''); v.name.title = d.name;
+  const nt = d.tracks.length, spt = (d.tracks[0] || []).length, sz = spt ? d.tracks[0][0].data.length : 0;
+  v.fmt.textContent = `${nt} tr · ${spt}×${sz} byte`;
+  const sone = isSone(d, sz);
+  const boot = sz === 128 ? 'boot: EPROM 390' : sone ? 'SONE · boot: EPROM 683' : sz === 256 ? 'boot: EPROM 1390/2390' : '';
+  const wrong = bootWrong(n, sz, sone);
+  v.boot.textContent = boot ? (wrong ? '⚠ ' : '') + boot : '';
+  v.boot.classList.toggle('warn', wrong);
+  v.dirty.textContent = d.dirty ? 'modificato' : '';
+  v.wp.classList.toggle('on', !!d.writeProtect); v.wp.title = d.writeProtect ? 'Protetto da scrittura (clic per sbloccare)' : 'Protezione da scrittura';
+};
+
+// tastiera nel piano: esadecimale o alfanumerica (di default esadecimale con il monitor 1K)
+let kbChoice = 'hex';
+function placeKeyboards() {
+  const mobile = viewMode === 'mobile';
+  document.querySelectorAll('.kbsel button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.kb === kbChoice ? 'true' : 'false'));
+  document.getElementById('cKbdTitle').textContent = kbChoice === 'hex' ? 'Tastiera esadecimale · display' : 'Tastiera alfanumerica · LX.387';
+  if (mobile) {
+    cKbd.replaceChildren(kbChoice === 'hex' ? hexpad : kbdWrapEl);
+    if (kbChoice === 'hex') kbdHome.parentNode.insertBefore(kbdWrapEl, kbdHome);
+  } else {
+    kbdHome.parentNode.insertBefore(kbdWrapEl, kbdHome);
+    if (hexpad.parentNode) hexpad.remove();
+  }
+  kbdWrapEl.hidden = mobile && kbChoice === 'hex';
+}
+document.querySelectorAll('.kbsel button').forEach((b) => b.addEventListener('click', () => { kbChoice = b.dataset.kb; placeKeyboards(); }));
+
+// prima apertura (niente salvato): vista Schede; poi si ricorda l'ultima scelta
+let viewMode = recall('ne-view') || 'schede';
+function setView(v) {
+  viewMode = v; store('ne-view', v);
+  const mobile = v === 'mobile';
+  consoleEl.hidden = !mobile; caseEl.hidden = mobile; standEl.hidden = mobile;
+  boardEl.hidden = mobile; boardCap.hidden = mobile;
+  (mobile ? cMonitor : bezelEl).appendChild(screenEl);
+  const aside = document.querySelector('.board-wrap');
+  if (mobile) { cTape.appendChild(tapeDeck); cFinfo.appendChild(fdeckEl); }
+  else { aside.prepend(fdeckEl); aside.prepend(tapeDeck); } // Schede: registratore e floppy in alto, scheda esadecimale sotto
+  document.querySelector('main').classList.toggle('mobile', mobile);
+  const fsnd = document.getElementById('fsnd');
+  if (mobile) document.querySelector('.bar').insertBefore(fsnd, document.getElementById('status'));
+  else fdeckEl.querySelector('.deck-head').appendChild(fsnd);
+  fsnd.classList.toggle('small', !mobile);
+  document.querySelectorAll('.viewsel button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.view === v ? 'true' : 'false'));
+  placeKeyboards();
+}
+document.querySelectorAll('.viewsel button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+
+// ------------------------------------------------------------------ ciclo
+let last = performance.now(), fpsT = last, cyc0 = 0;
+const tremEl = document.getElementById('trem');
+let videoShown = null, lastTapeRead = 0, tapeBusyUntil = 0, tapeWasBusy = false, kbdShownMode = null;
+const kbdWrap = document.getElementById('kbdWrap'), kbdModeEl = document.getElementById('kbdMode');
+function frame(now) {
+  const dt = Math.min(now - last, 250); last = now;
+  if (!paused) {
+    // a passi da 5 ms, così i rilasci programmati cadono al momento giusto
+    for (let left = dt; left > 0; left -= 5) { m.run(Math.min(5, left)); flushPending(); kbTick(); }
+  }
+  setCrtMode(ROMS[romIndex].lx529 ? 'lx529' : 'lx388');
+  const vidOn = ROMS[romIndex].lx529 ? true : m.videoUsed;
+  if (vidOn !== videoShown) {
+    videoShown = vidOn;
+    document.getElementById('screen').classList.toggle('off', !videoShown);
+    document.getElementById('power').classList.toggle('on', videoShown);
+  }
+  if (videoShown) renderCRT();
+  updateBeep();
+  updateMotorSound();
+  for (let n = 0; n < 2; n++) { // LED dei drive e stato "modificato"
+    const busy = m.fdc.unit === n && m.cycles - m.fdc.activity < m.hz * 0.15 && m.fdc.drives[n];
+    driveUI[n].led.classList.toggle('on', !!busy);
+    if (vdrives[n]) vdrives[n].led.classList.toggle('on', !!busy);
+    const d = m.fdc.drives[n]; const dirty = !!(d && d.dirty);
+    if (dirty !== lastDirty[n]) { lastDirty[n] = dirty; refreshDrive(n); }
+  }
+  const am = asciiMode();
+  if (am !== kbdShownMode) {
+    kbdShownMode = am;
+    kbdWrap.classList.toggle('idle', !am);
+    kbdModeEl.textContent = am ? 'la tastiera del PC scrive qui' : 'la tastiera del PC va alla tastiera esadecimale';
+  }
+  // registratore: spia REM (relè del motore), avanzamento e LED di lettura
+  tremEl.classList.toggle('on', !!m.remA);
+  if (m.tape) {
+    tprog.style.width = (m.tape.pos / m.tape.data.length * 100) + '%';
+    const reading = m.tapeRead !== lastTapeRead; lastTapeRead = m.tapeRead;
+    if (reading) tapeBusyUntil = now + 300;
+    const busy = now < tapeBusyUntil;
+    tled.classList.toggle('on', busy); cass.classList.toggle('spin', busy || (m.tapeReal && m.tape.rolling)); // le bobine girano col motore
+    if (busy !== tapeWasBusy && !busy) refreshTape();
+    tapeWasBusy = busy;
+  }
+  renderDisp();
+  if (now - fpsT > 500) {
+    const mhz = (m.cycles - cyc0) / ((now - fpsT) * 1000);
+    statusEl.textContent = paused ? 'IN PAUSA' : `Z80 ${mhz.toFixed(2)} MHz · PC ${m.cpu.pc.toString(16).toUpperCase().padStart(4, '0')}h`;
+    cyc0 = m.cycles; fpsT = now;
+  }
+  requestAnimationFrame(frame);
+}
+const saved = parseInt(recall('ne-rom'), 10);
+setView(viewMode);
+// prima apertura: Caterpillar (4K Loader + Caterpillar); poi si ricorda l'ultima EPROM usata
+loadRom(saved >= 0 && saved < ROMS.length ? saved : ROMS.findIndex((r) => r.id === 'cater'));
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
